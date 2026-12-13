@@ -110,11 +110,23 @@ jobs:
       - name: Binning plans a run on the tiny fixture
         run: |
           export METALITE_CONFIG="$RUNNER_TEMP/metalite.toml"
+          set +e
           "$RUNNER_TEMP/clean/bin/metalite" binning \
             -a "$PWD/tests/fixtures/tiny/assembly.fa" \
             "$PWD/tests/fixtures/tiny/reads/sample_1_1.fq.gz" \
             "$PWD/tests/fixtures/tiny/reads/sample_1_2.fq.gz" \
-            -o "$RUNNER_TEMP/bins" --metabat2 --quickbin --dry-run | tee "$RUNNER_TEMP/plan.txt"
+            -o "$RUNNER_TEMP/bins" --metabat2 --quickbin --dry-run > "$RUNNER_TEMP/plan.txt" 2>&1
+          rc=$?
+          cat "$RUNNER_TEMP/plan.txt"
+          # Annotations are readable without authentication, so a failure here names its own
+          # cause even to someone who cannot open the job log.
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::binning dry run exited $rc"
+            head -n 25 "$RUNNER_TEMP/plan.txt" | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit "$rc"
+          fi
           grep -q "metabat2" "$RUNNER_TEMP/plan.txt"
           grep -q "quickbin.sh" "$RUNNER_TEMP/plan.txt"
 
