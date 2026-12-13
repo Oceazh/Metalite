@@ -799,12 +799,19 @@ def conda_env_exists(env: str) -> bool:
 def check_databases(settings: Settings) -> List[Tuple[str, str, bool, str]]:
     """Return (key, value, present, used_by) for each known database key.
 
-    ``present`` means the configured path exists.
+    ``present`` means the configured path exists *and has the right kind*: the DIAMOND databases
+    (``FILE_DB_KEYS``) are single files, so a directory of the right name is reported as missing
+    rather than usable.
     """
     results = []
     for key, used_by in DB_KEYS.items():
         value = settings.db(key)
-        present = bool(value) and os.path.exists(value)
+        if not value:
+            present = False
+        elif key in FILE_DB_KEYS:
+            present = os.path.isfile(value)
+        else:
+            present = os.path.exists(value)
         results.append((key, value, present, used_by))
     return results
 
