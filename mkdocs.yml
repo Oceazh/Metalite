@@ -1,0 +1,24 @@
+site_name: Metalite
+site_description: Metalite, initial binning, bin refinement and bin reassembly
+repo_url: https://github.com/Oceazh/metalite
+repo_name: Oceazh/metalite
+
+theme:
+  name: material
+  palette:
+    - scheme: default
+      primary: teal
+    - scheme: slate
+      primary: teal
+nav:
+  - Home: index.md
+  - Installation: installation.md
+  - Usage: usage.md
+  - Modules: modules.md
+  - Coming from MetaWrap1: metawrap1.md
+  - Provenance & reproducibility: provenance.md
+  - Contributing: contributing.md
+markdown_extensions:
+  - admonition
+  - tables
+  - fenced_code

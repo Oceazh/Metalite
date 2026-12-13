@@ -1,0 +1,19 @@
+# Base spec for the learned binners' environment on a GPU machine.
+#
+# `metalite install-env nn` writes a merged spec from this file plus the conda dependency of each
+# learned binner selected in `[install] neural_binners` (or with `install-env nn --binners`).
+# The CUDA build defaults to all three: SemiBin2, VAMB and COMEBin. COMEBin's conda package pulls
+# ~1.4 GB of CheckM1 data during the solve, which is why it is opt-in on CPU builds.
+#
+# conda-forge has no pytorch-cuda package, so the CUDA build comes from the PyTorch project's own
+# channels (`pytorch` + `nvidia`); the binners still resolve from bioconda and everything else from
+# conda-forge.
+name: metalite-nn
+channels:
+  - pytorch
+  - nvidia
+  - conda-forge
+  - bioconda
+dependencies:
+  - pytorch >=2.1
+  - pytorch-cuda >=12.1

@@ -1,0 +1,65 @@
+# Metalite configuration. Copy to ~/.metalite/config.toml (or pass with --config).
+# `metalite install-db` writes the [databases] paths here for you.
+# Anything you don't set falls back to the in-code defaults documented in each module.
+
+[settings]
+# Default thread count when a module isn't given -t. If unset, modules use the [limits]
+# budget below, which scales with the machine. Set it to use one number for every module.
+# threads = 8
+# Set false to run tools directly off your PATH instead of per-module conda envs.
+use_conda_envs = true
+# Bin scores are kept here between runs, so a bin with the same sequences, scored by the same
+# CheckM version, database and options, is not scored again. Set to "" to turn this off;
+# --no-score-cache turns it off for one run.
+# score_cache_dir = "~/.metalite/score_cache"
+
+[limits]
+# How much of this machine one Metalite run may take. The defaults below apply if this section
+# is deleted. Fractions carry over between a laptop and a large node; absolute numbers do not.
+# The budget is divided between concurrent steps: `metalite batch samples.toml -j 4` gives each
+# of four samples a quarter of it.
+#
+# Share of the cores a run may use (cgroup- and affinity-aware, not just nproc).
+# max_thread_fraction = 0.5   # fraction of cores
+# Share of RAM a run may use; an unset -m resolves to this.
+# max_memory_fraction = 0.8   # fraction of RAM
+# Stop the run if a filesystem it writes to gets fuller than this and has no more than
+# min_free_disk_gb free. On a large volume the free space decides; 0 makes the fraction decide.
+# max_disk_fraction = 0.7     # fraction full
+# min_free_disk_gb = 200      # GB
+# How many GPUs a run may use. Unset means every GPU this machine has; 0 means none.
+# max_gpus = 0                # GPUs
+# Refuse a GPU step when another process already holds the card. Use for benchmarks: a shared
+# card inflates the step's wall time, and its GPU cost cannot be separated from the other job's.
+# gpu_strict = false          # true or false
+#
+# Absolutes win over fractions when you give them, and are still clamped to the machine:
+# max_threads = 32            # threads
+# max_memory_gb = 128         # GB
+#
+# Every one of these has a command-line equivalent for a single run: --max-threads,
+# --max-memory-gb, --max-disk-fraction, --max-gpus, and so on. See `metalite --help`.
+
+[databases]
+# Point these at your own databases, or let `metalite install-db` fill them in. Every line is
+# commented out. An uncommented placeholder is a configured path that does not exist:
+# `metalite config show` and `doctor` report it as a missing database (not as one not yet set
+# up), and `install-db` cannot tell whether to replace the key or add a second one.
+# Uncomment a line only when its path exists.
+# CheckM2's DIAMOND database, for bin_refinement / reassemble_bins / binning --run-checkm, which
+# score bins with CheckM2. `metalite install-db checkm2` installs it and writes this.
+# CHECKM2DB = "/path/to/my/CheckM2_database/uniref100.KO.1.dmnd"
+
+# bin_refinement's chimerism check (`metalite install-db gunc`):
+# GUNC_DB = "/path/to/my/gunc_db_progenomes2.1.dmnd"
+
+# Optional: what `quickstart` and `install-env` build.
+# [install]
+# neural = true              # the pytorch env
+# checkm2 = true             # build the scorer env
+# Which pytorch build metalite-nn gets: "auto" means CUDA on a machine with a GPU.
+# neural_backend = "auto"
+# Learned binners in metalite-nn. The CPU default is semibin; COMEBin is opt-in because
+# its conda package downloads ~1.4 GB of CheckM1 data during the solve.
+# neural_binners = ["semibin"]
+

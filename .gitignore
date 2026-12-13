@@ -1,0 +1,29 @@
+# Python build / install artifacts
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+
+# Tool caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Built documentation
+docs/site/
+site/
+
+# OS cruft
+.DS_Store
+
+# Local development helpers, not shipped
+dev/
+
+# Local run artifacts (install-env logs are kept in .env-build-logs/)
+*.zip
+.env-build-logs/
+*.swp

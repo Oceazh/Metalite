@@ -1,0 +1,40 @@
+"""A database key whose value names a file, not a directory holding files.
+
+Database checks only accepted directories. GUNC takes ``--db_file``, so install-db points GUNC_DB at
+the ``.dmnd`` file, and `doctor` and other database reports showed it as missing.
+"""
+
+from __future__ import annotations
+
+from metalite import dbcheck
+
+
+def test_a_file_valued_database_pointing_at_a_file_is_usable(tmp_path):
+    db = tmp_path / "gunc_db_progenomes2.1.dmnd"
+    db.write_bytes(b"not really diamond, but a file")
+    described = dbcheck.describe(str(db), "GUNC_DB")
+    assert described["status"] == dbcheck.OK
+    assert described["files"] == 1
+    assert described["key_file_bytes"] == db.stat().st_size
+
+    # GUNC_DB pointing at a folder is reported.
+    described = dbcheck.describe(str(tmp_path), "GUNC_DB")
+    assert described["status"] == dbcheck.MISSING
+    assert described["problem"] == "not a file"
+
+
+
+def test_checkm2_database_accepts_file(tmp_path):
+    """CHECKM2DB points to a DIAMOND file, not a directory."""
+    db = tmp_path / "uniref100.KO.1.dmnd"
+    db.write_bytes(b"not really diamond, but a file")
+
+    described = dbcheck.describe(str(db), "CHECKM2DB")
+    assert described["status"] == dbcheck.OK
+    assert described["files"] == 1
+    assert described["key_file_bytes"] == db.stat().st_size
+
+    # CHECKM2DB pointing at a directory is invalid.
+    described = dbcheck.describe(str(tmp_path), "CHECKM2DB")
+    assert described["status"] == dbcheck.MISSING
+    assert described["problem"] == "not a file"

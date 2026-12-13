@@ -1,0 +1,261 @@
+"""`metalite config init|show|migrate` - scaffold, inspect, and convert the Metalite config.
+
+- ``config init``     writes a starter ``~/.metalite/config.toml`` you can edit.
+- ``config show``     prints the resolved settings (which file is in effect, database paths,
+  thread default, whether conda envs are used).
+- ``config migrate``  converts an older shell-style config (``KEY=/path`` lines meant to be
+  ``source``d) into TOML, keeping the paths and reporting keys that no longer apply.
+"""
+
+from __future__ import annotations
+
+import os
+from typing import Dict, List, Optional, Tuple
+
+from ..cliformat import make_parser
+from ..config import RETIRED_DB_KEYS, check_databases, find_config, load_settings
+from ..scorecache import cache_dir
+
+#: The starter config. ``docs/metalite.toml.example`` is generated from it,
+#: and a test checks that the two match.
+DEFAULT_CONFIG = """\
+# Metalite configuration. Copy to ~/.metalite/config.toml (or pass with --config).
+# `metalite install-db` writes the [databases] paths here for you.
+# Anything you don't set falls back to the in-code defaults documented in each module.
+
+[settings]
+# Default thread count when a module isn't given -t. If unset, modules use the [limits]
+# budget below, which scales with the machine. Set it to use one number for every module.
+# threads = 8
+# Set false to run tools directly off your PATH instead of per-module conda envs.
+use_conda_envs = true
+# Bin scores are kept here between runs, so a bin with the same sequences, scored by the same
+# CheckM version, database and options, is not scored again. Set to "" to turn this off;
+# --no-score-cache turns it off for one run.
+# score_cache_dir = "~/.metalite/score_cache"
+
+[limits]
+# How much of this machine one Metalite run may take. The defaults below apply if this section
+# is deleted. Fractions carry over between a laptop and a large node; absolute numbers do not.
+# The budget is divided between concurrent steps: `metalite batch samples.toml -j 4` gives each
+# of four samples a quarter of it.
+#
+# Share of the cores a run may use (cgroup- and affinity-aware, not just nproc).
+# max_thread_fraction = 0.5   # fraction of cores
+# Share of RAM a run may use; an unset -m resolves to this.
+# max_memory_fraction = 0.8   # fraction of RAM
+# Stop the run if a filesystem it writes to gets fuller than this and has no more than
+# min_free_disk_gb free. On a large volume the free space decides; 0 makes the fraction decide.
+# max_disk_fraction = 0.7     # fraction full
+# min_free_disk_gb = 200      # GB
+# How many GPUs a run may use. Unset means every GPU this machine has; 0 means none.
+# max_gpus = 0                # GPUs
+# Refuse a GPU step when another process already holds the card. Use for benchmarks: a shared
+# card inflates the step's wall time, and its GPU cost cannot be separated from the other job's.
+# gpu_strict = false          # true or false
+#
+# Absolutes win over fractions when you give them, and are still clamped to the machine:
+# max_threads = 32            # threads
+# max_memory_gb = 128         # GB
+#
+# Every one of these has a command-line equivalent for a single run: --max-threads,
+# --max-memory-gb, --max-disk-fraction, --max-gpus, and so on. See `metalite --help`.
+
+[databases]
+# Point these at your own databases, or let `metalite install-db` fill them in. Every line is
+# commented out. An uncommented placeholder is a configured path that does not exist:
+# `metalite config show` and `doctor` report it as a missing database (not as one not yet set
+# up), and `install-db` cannot tell whether to replace the key or add a second one.
+# Uncomment a line only when its path exists.
+# CheckM2's DIAMOND database, for bin_refinement / reassemble_bins / binning --run-checkm, which
+# score bins with CheckM2. `metalite install-db checkm2` installs it and writes this.
+# CHECKM2DB = "/path/to/my/CheckM2_database/uniref100.KO.1.dmnd"
+
+# bin_refinement's chimerism check (`metalite install-db gunc`):
+# GUNC_DB = "/path/to/my/gunc_db_progenomes2.1.dmnd"
+
+# Optional: what `quickstart` and `install-env` build.
+# [install]
+# neural = true              # the pytorch env
+# checkm2 = true             # build the scorer env
+# Which pytorch build metalite-nn gets: "auto" means CUDA on a machine with a GPU.
+# neural_backend = "auto"
+# Learned binners in metalite-nn. The CPU default is semibin; COMEBin is opt-in because
+# its conda package downloads ~1.4 GB of CheckM1 data during the solve.
+# neural_binners = ["semibin"]
+
+"""
+
+
+#: Keys an older shell-style config could set, mapped to the key Metalite reads.
+SHELL_CONFIG_KEYS = {
+    "CHECKM2DB": "CHECKM2DB",
+    "GUNC_DB": "GUNC_DB",
+}
+
+#: Variables in such a file that are not database paths. They located the installation's
+#: scripts, which Metalite finds from the installed package.
+SHELL_CONFIG_IGNORED = {"SOFT", "PIPES", "mw_path", "bin_path"}
+
+
+def parse_shell_config(text: str) -> Tuple[Dict[str, str], List[str], List[str]]:
+    """Read ``KEY=value`` lines. Returns ``(translated, retired, unrecognised)``.
+
+    The file is scanned line by line and never executed. Only plain assignments are read; values
+    with ``$`` or backticks are reported as unrecognised.
+    """
+    translated: Dict[str, str] = {}
+    retired: List[str] = []
+    unrecognised: List[str] = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        name, _, value = line.partition("=")
+        name = name.strip()
+        value = value.split("#", 1)[0].strip().strip("\"'")
+        if not name or name in SHELL_CONFIG_IGNORED:
+            continue
+        if "$" in value or "`" in value:
+            unrecognised.append("%s (value is computed, not a literal path)" % name)
+            continue
+        if name in SHELL_CONFIG_KEYS:
+            translated[SHELL_CONFIG_KEYS[name]] = value
+        elif name in RETIRED_DB_KEYS:
+            retired.append(name)
+        else:
+            unrecognised.append(name)
+    return translated, retired, unrecognised
+
+
+def render_config(databases: Dict[str, str], threads: Optional[int] = None) -> str:
+    """A minimal config holding exactly *databases*, with comments saying where it came from."""
+    lines = [
+        "# Metalite configuration, converted from a shell-style config.",
+        "# Check the paths below, then move this to ~/.metalite/config.toml (or pass --config).",
+        "",
+        "[settings]",
+        "# Default thread count when a module is not given -t. Comment it out to use the",
+        "# [limits] budget (half this machine's cores) instead of a fixed number.",
+        "threads = %d" % (threads or 8),
+        "use_conda_envs = true",
+        "",
+        "[databases]",
+    ]
+    for key in sorted(databases):
+        lines.append('%s = "%s"' % (key, databases[key]))
+    lines.append("")
+    return "\n".join(lines)
+
+
+def _migrate(args) -> int:
+    if not os.path.isfile(args.source):
+        print("No such file: %s" % args.source)
+        return 1
+    with open(args.source, errors="replace") as fh:
+        translated, retired, unrecognised = parse_shell_config(fh.read())
+
+    if not translated and not retired:
+        print(
+            "\nFound nothing to convert in %s.\n"
+            "Expected lines like CHECKM2DB=/path/to/db. If this is not that kind of file,\n"
+            "`metalite config init` writes a fresh config instead.\n" % args.source
+        )
+        return 1
+
+    text = render_config(translated, threads=args.threads)
+    if args.output:
+        if os.path.exists(args.output) and not args.force:
+            print("%s already exists. Pass --force to overwrite it." % args.output)
+            return 1
+        os.makedirs(os.path.dirname(os.path.abspath(args.output)) or ".", exist_ok=True)
+        with open(args.output, "w") as fh:
+            fh.write(text)
+        print("\nWrote %s" % args.output)
+    else:
+        print(text)
+
+    print("\n  Converted %d database path(s):" % len(translated))
+    for key in sorted(translated):
+        exists = "" if os.path.exists(translated[key]) else "   <- this path does not exist here"
+        print("    %-18s %s%s" % (key, translated[key], exists))
+    for key in retired:
+        print("\n  Dropped %s: %s" % (key, RETIRED_DB_KEYS[key]))
+    if unrecognised:
+        print("\n  Left out (not database paths Metalite reads): %s" % ", ".join(unrecognised))
+    if not args.output:
+        print(
+            "\n  Save it with:  metalite config migrate %s -o ~/.metalite/config.toml\n"
+            % args.source
+        )
+    else:
+        print("\n  Check it with: metalite config show --config %s\n" % args.output)
+    return 0
+
+
+def _init(args) -> int:
+    path = args.path or os.path.expanduser("~/.metalite/config.toml")
+    if os.path.exists(path) and not args.force:
+        print("%s already exists (use --force to overwrite)." % path)
+        return 1
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "w") as fh:
+        fh.write(DEFAULT_CONFIG)
+    print("Wrote starter config to %s\nEdit it, then run: metalite check <module>" % path)
+    return 0
+
+
+def _show(args) -> int:
+    path = find_config(args.config)
+    settings = load_settings(args.config)
+    print("\nMetalite configuration")
+    print("  config file:    %s" % (path or "<none found; using built-in defaults>"))
+    print(
+        "  threads:        %s"
+        % (settings.threads if settings.threads else "<unset; using the [limits] budget>")
+    )
+    print("  use_conda_envs: %s" % settings.use_conda_envs)
+    print("  score cache:    %s" % (cache_dir(settings.score_cache_dir) or "<off>"))
+    print("  databases:")
+    if settings.databases:
+        # Use check_databases, as `check` and `quickstart` do. A plain os.path.exists reported
+        present_of = {key: present for key, _value, present, _used_by in check_databases(settings)}
+        for key, val in settings.databases.items():
+            # An empty value is reported as not set, not as missing.
+            if not val:
+                print("    %-12s %-34s [not set]" % (key, "-"))
+                continue
+            # Keys unknown to check_databases (added by hand) are checked as paths.
+            present = present_of.get(key, os.path.exists(val))
+            print("    %-12s %-34s [%s]" % (key, val, "ok" if present else "missing"))
+    else:
+        print("    <none set>")
+        print("    `metalite install-db --list` shows what each module needs; installing one")
+        print("    writes its path in here for you.")
+    print()
+    return 0
+
+
+def main(argv: List[str]) -> int:
+    ap = make_parser(prog="metalite config")
+    sub = ap.add_subparsers(dest="action", required=True)
+
+    p_init = sub.add_parser("init", help="write a starter config file")
+    p_init.add_argument("--path", help="where to write (default ~/.metalite/config.toml)")
+    p_init.add_argument("--force", action="store_true", help="overwrite an existing file")
+
+    p_show = sub.add_parser("show", help="print the resolved configuration")
+    p_show.add_argument("--config", help="path to a metalite.toml")
+
+    p_mig = sub.add_parser(
+        "migrate", help="convert an older shell-style config (KEY=/path lines) to TOML"
+    )
+    p_mig.add_argument("source", help="the file to convert")
+    p_mig.add_argument("-o", "--output", help="write here instead of printing to stdout")
+    p_mig.add_argument("--force", action="store_true", help="overwrite the output file")
+    p_mig.add_argument(
+        "-t", "--threads", type=int, help="thread default to write into [settings] (default 8)"
+    )
+
+    args = ap.parse_args(argv)
+    return {"init": _init, "show": _show, "migrate": _migrate}[args.action](args)

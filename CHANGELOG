@@ -1,0 +1,43 @@
+Metalite changelog
+
+0.1.0 - first release under the Metalite name
+	Metalite is the binning path of MetaWrap2 split out into its own tool: initial binning, bin
+	refinement and bin reassembly, with the study, provenance and installation machinery the three
+	steps need.
+	Modules: binning, bin_refinement, reassemble_bins. Utilities: quickstart, batch, check,
+	install-env, install-db, doctor (alias test), history, config, completion.
+	Seven binners share one registry: metaBAT2, MaxBin2, CONCOCT, SemiBin2, VAMB, COMEBin and
+	QuickBin. Add one with a record, a `_run_<name>` function and its tool in an env spec; the flag,
+	the output directory and every derived list come from the record. tests/test_binner_registry.py
+	enforces it.
+	Three conda environments: metalite-core (binners, aligners, SPAdes, GUNC), metalite-nn (SemiBin2,
+	VAMB, COMEBin with pytorch; CPU or CUDA build per `[install] neural_backend`) and
+	metalite-checkm2 (the only scorer). `[install]` in metalite.toml decides what a plain install-env
+	builds.
+	batch bins a cohort of separately assembled samples: one sheet row per sample, every assembly
+	against every sample's reads (cross-sample depth), then optional refinement and reassembly.
+	`[batch] jobs` / `-j` runs that many samples at once, with per-step logs under LOGS/ and the
+	thread budget divided between them.
+	`bin_refinement -b` accepts the output directory of `binning` (or one sample's
+	directory under `batch`'s `INITIAL_BINNING`) and finds its `<binner>_bins` folders, so a
+	chained run does not list every bin set by hand.
+	The learned binners in `metalite-nn` are selectable: `[install] neural_binners`, or
+	`metalite install-env nn --binners semibin,vamb,comebin`. The CPU default is SemiBin2 only;
+	VAMB and COMEBin are opt-in, so a plain install no longer pays COMEBin's ~1.4 GB CheckM1
+	data download. The CUDA default is all three. `binning --comebin` on an install without it
+	stops with the command that adds it.
+	The neural environment specs are corrected: bioconda calls the binners `semibin`, `vamb` and
+	`comebin` (the spec had `combebin`), and `cpuonly` is gone from the CPU spec because
+	conda-forge's pytorch is already the CPU build. The CUDA spec uses the pytorch project's
+	`pytorch` + `nvidia` channels, since conda-forge has no `pytorch-cuda`.
+	conda-only machines are supported: `install-env` and `quickstart` use mamba when it is
+	installed (faster solves) and conda otherwise, and nothing is installed automatically.
+	Databases: CheckM2 and GUNC, each with a skip flag. CheckM1 and DAS Tool are not part of the
+	tree; a run that needs CheckM2 and does not have it stops with the command that installs it.
+	Requires Python 3.13.
+
+Earlier history
+	Metalite descends from MetaWrap2, whose changelog covered the fuller pipeline (read QC,
+	assembly, annotation, taxonomy, quantification) as well as the binning path. Those entries are
+	not part of this tree; see the MetaWrap2 project for them. The binning modules, their defaults
+	and the `metawrap_<c>_<x>_bins` output contract are unchanged.

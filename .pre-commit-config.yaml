@@ -1,0 +1,70 @@
+# Run `pre-commit install && pre-commit install --hook-type pre-push` once. The commit hooks
+# format and lint the changed files; the pre-push hooks run the full gate (black, isort, ruff,
+# mypy, pytest).
+repos:
+  - repo: https://github.com/pycqa/isort
+    rev: 5.13.2
+    hooks:
+      - id: isort
+  - repo: https://github.com/psf/black
+    rev: 26.5.1
+    hooks:
+      - id: black
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.16.8
+    hooks:
+      # ruff lints; black formats. ruff-format is not enabled, since two formatters would conflict
+      # over the same files.
+      - id: ruff
+        args: [--fix]
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.6.0
+    hooks:
+      # Test fixtures are verbatim tool output, whitespace included, and the vendored
+      # Binning_refiner is kept byte-identical to upstream so it can be re-synced.
+      - id: end-of-file-fixer
+        exclude: ^(tests/fixtures/|benchmarks/fixtures/|src/metalite/vendor/)
+      - id: trailing-whitespace
+        exclude: ^(tests/fixtures/|benchmarks/fixtures/|src/metalite/vendor/)
+      - id: check-yaml
+      - id: check-added-large-files
+        args: [--maxkb=512]
+        # The env lockfiles are verbatim `conda list --explicit` output and are large.
+        exclude: ^src/metalite/envs/locks/
+      - id: check-merge-conflict
+  - repo: local
+    hooks:
+      # --- the pre-push gate -------------------------------------------------------------
+      # These run once per push, not per commit, because they are slower and check the whole tree.
+      - id: black-check
+        name: black (whole tree, check only)
+        entry: black --check --diff .
+        language: system
+        stages: [pre-push]
+        pass_filenames: false
+      - id: isort-check
+        name: isort (whole tree, check only)
+        entry: isort --check-only --diff .
+        language: system
+        stages: [pre-push]
+        pass_filenames: false
+      - id: ruff-check
+        name: ruff (whole tree)
+        entry: ruff check .
+        language: system
+        stages: [pre-push]
+        pass_filenames: false
+      - id: mypy
+        name: mypy
+        entry: mypy
+        language: system
+        stages: [pre-push]
+        pass_filenames: false
+      - id: pytest
+        name: pytest
+        # Run as a 2-core, 4 GB, nearly-full-disk machine, as CI does, so a test that depends on the
+        # local machine's cores or disk fails before the push.
+        entry: python tests/run_on_small_machine.py -q
+        language: system
+        stages: [pre-push]
+        pass_filenames: false

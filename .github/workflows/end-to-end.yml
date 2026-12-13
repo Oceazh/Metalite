@@ -1,0 +1,70 @@
+name: End-to-end
+
+# One real `metalite binning` run on the committed fixture, with the real tools.
+#
+# Unit tests stub every tool, because they test Metalite's own contract. They cannot catch a
+# command line that a freshly solved environment rejects, or an output path that changed. This
+# job runs metaBAT2 for real on the tiny fixture: 4,000 read pairs over three shredded genomes and
+# 257 contigs, which is too few for metaBAT2 to call a cluster. The run is expected to finish with
+# an empty `metabat2_bins/` and exit 0, so it checks the wiring (alignment, depth table, metaBAT2,
+# filtering its non-genome outputs) without needing a genome-sized dataset.
+#
+# The environments come from the committed lockfiles, not a fresh solve. Upstream tool changes are
+# caught by the Fresh env solve workflow.
+#
+# Needs conda, a download and about ten minutes, so it runs weekly and on demand.
+
+on:
+  schedule:
+    # Monday, after the fresh-solve job has had time to report.
+    - cron: "53 6 * * 1"
+  workflow_dispatch:
+
+jobs:
+  fixture-run:
+    name: Run the tiny fixture through `metalite binning`
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash -el {0}
+    env:
+      MAMBA_NO_BANNER: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: conda-incubator/setup-miniconda@v3
+        with:
+          miniforge-version: latest
+          python-version: "3.13"
+
+      - run: pip install .
+
+      - name: Build the environments from their lockfiles
+        run: |
+          missing=""
+          for name in bins; do
+            if [ ! -f "src/metalite/envs/locks/$name.linux-64.lock" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::No committed lockfile for:$missing"
+            exit 1
+          fi
+          metalite install-env bins --from-lock -t 1
+
+      # No CheckM database is needed: this run bins, it does not score.
+      - name: Bin the fixture with metaBAT2
+        run: |
+          metalite binning \
+            -a tests/fixtures/tiny/assembly.fa \
+            tests/fixtures/tiny/reads/sample_1_1.fq.gz \
+            tests/fixtures/tiny/reads/sample_1_2.fq.gz \
+            -o bin_out -t 2 -m 6 --metabat2 2>&1 | tee run.log
+          test -d bin_out/metabat2_bins || {
+            echo "::error::binning finished without writing metabat2_bins/"; exit 1; }
+
+      - name: Say what a failure here means
+        if: failure()
+        run: |
+          echo "::error::The binning path did not get through the fixture. A non-zero exit means a"
+          echo "tool rejected the command line Metalite built; a missing output directory means"
+          echo "the module's own bookkeeping changed. Raise the issue with run.log attached."

@@ -1,0 +1,127 @@
+name: Wheel install
+
+# Build the wheel, install it into a clean virtualenv, and use it from there.
+#
+# Every other job installs with `pip install -e .`, which puts the checkout on sys.path, so every
+# repository file is importable whether or not the wheel carries it. As a result
+# `[tool.setuptools.package-data]` once shipped the env files but not the reference tables the
+# modules read, and the affected modules raised FileNotFoundError for anyone who installed as the
+# README says, while the unit tests and the CLI smoke test passed.
+#
+# No conda, database or more than a minute of CPU is needed, so this runs on every push.
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  wheel:
+    name: Build, install, and run from a wheel (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The two ends of the supported range instead of all five: a missing package-data pattern is
+        # the same on every interpreter, but a dependency with no wheel for the newest Python, or a
+        # floor that no longer builds on the oldest, is not.
+        python-version: ["3.13"]
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Build the wheel
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build --wheel --outdir dist
+          python -c "
+          import zipfile, glob
+          names = zipfile.ZipFile(glob.glob('dist/*.whl')[0]).namelist()
+          print('\n'.join(n for n in sorted(names) if not n.endswith('.py')))
+          "
+
+      # A separate interpreter with only the wheel installed, from an absolute path and used outside
+      # the checkout, so no repository file can stand in for one the wheel lacks.
+      - name: Install it into a clean virtualenv
+        run: |
+          python -m venv "$RUNNER_TEMP/clean"
+          "$RUNNER_TEMP/clean/bin/pip" install --upgrade pip
+          "$RUNNER_TEMP/clean/bin/pip" install "$(ls "$PWD"/dist/*.whl)"
+          # Run tools off PATH. None of the commands below needs a real tool, but without this
+          # setting they stop with "mamba is not on PATH".
+          printf '[settings]\nuse_conda_envs = false\n' > "$RUNNER_TEMP/metalite.toml"
+
+      # The env specs ship inside the package, because `install-env` must work from an installed
+      # wheel as well as from a checkout.
+      - name: The packaged env specs are in site-packages
+        working-directory: ${{ runner.temp }}
+        run: |
+          "$RUNNER_TEMP/clean/bin/python" - <<'PY'
+          import os
+
+          import metalite
+          from metalite.commands import install_env
+          from metalite.config import ALL_MODULE_ENVS
+
+          installed = os.path.realpath(os.path.dirname(metalite.__file__))
+          assert "site-packages" in installed, (
+              "metalite was imported from %s, which is not an installed copy - this check is "
+              "testing the checkout, not the wheel" % installed
+          )
+          for env in ALL_MODULE_ENVS:
+              spec = os.path.realpath(install_env._env_yaml(env))
+              assert spec.startswith(installed), "%s is outside the install at %s" % (spec, installed)
+              print("packaged:", os.path.relpath(spec, installed))
+          PY
+
+      # Enumerated from the installed CLI's own tables, so a new module is covered without editing
+      # this file, and a module whose import breaks only when installed (a data file, a missing
+      # dependency) fails here.
+      - name: Every module and utility prints its help
+        run: |
+          export METALITE_CONFIG="$RUNNER_TEMP/metalite.toml"
+          mw2="$RUNNER_TEMP/clean/bin/metalite"
+          "$mw2" --version
+          "$mw2" --help > /dev/null
+          names=$("$RUNNER_TEMP/clean/bin/python" -c "import metalite.cli as c; print(' '.join(list(c.MODULES) + list(c.UTILITIES)))")
+          echo "Checking: $names"
+          for name in $names; do
+            echo "--- $name --help"
+            "$mw2" "$name" --help > /dev/null
+          done
+
+      # One real invocation with no tool and no database: `bin_refinement` parses its arguments,
+      # loads the config and prints its plan, which catches a module whose imports break only when
+      # installed (a missing data file, a missing dependency).
+      - name: A module runs from the installed wheel
+        run: |
+          export METALITE_CONFIG="$RUNNER_TEMP/metalite.toml"
+          mkdir -p "$RUNNER_TEMP/bins"
+          "$RUNNER_TEMP/clean/bin/metalite" bin_refinement \
+            -b "$RUNNER_TEMP/bins" -o "$RUNNER_TEMP/refined" --skip-checkm --skip-gunc --dry-run
+
+      # A binning dry run on the committed fixture: it builds and validates every command with no
+      # tool installed, which catches a module whose arguments the wheel gets wrong. The run that
+      # executes those commands is .github/workflows/end-to-end.yml.
+      - name: Binning plans a run on the tiny fixture
+        run: |
+          export METALITE_CONFIG="$RUNNER_TEMP/metalite.toml"
+          "$RUNNER_TEMP/clean/bin/metalite" binning \
+            -a "$PWD/tests/fixtures/tiny/assembly.fa" \
+            "$PWD/tests/fixtures/tiny/reads/sample_1_1.fq.gz" \
+            "$PWD/tests/fixtures/tiny/reads/sample_1_2.fq.gz" \
+            -o "$RUNNER_TEMP/bins" --metabat2 --quickbin --dry-run | tee "$RUNNER_TEMP/plan.txt"
+          grep -q "metabat2" "$RUNNER_TEMP/plan.txt"
+          grep -q "quickbin.sh" "$RUNNER_TEMP/plan.txt"
+
+      - name: Say what a failure here means
+        if: failure()
+        run: |
+          echo "::error::The wheel does not work even though the editable install does. Look"\
+               "first at [tool.setuptools.package-data] in pyproject.toml: a file that is in the"\
+               "repository and not in the wheel is this job's most common finding, and"\
+               "a test that reads every packaged file should have caught it before here."

@@ -1,0 +1,45 @@
+# Apptainer/Singularity definition for Metalite.
+#
+# Builds the lightweight Metalite core (python3 + biopython + the metalite
+# package) on a micromamba base. Per-module tools live in the environments
+# under envs/ and can be added on top (see the note at the bottom).
+#
+# Build:
+#   apptainer build metalite.sif containers/metalite.def
+#   # (or: singularity build metalite.sif containers/metalite.def)
+#
+# Run:
+#   apptainer run metalite.sif metalite --help
+
+Bootstrap: docker
+From: mambaorg/micromamba:1.5-jammy
+
+%files
+    . /opt/metalite
+
+%post
+    # Core runtime only; heavy tools come from the per-module envs.
+    micromamba install -y -n base -c conda-forge -c bioconda \
+        "python>=3.10" "biopython>=1.79" "numpy>=1.20" "pandas>=1.3" \
+        "matplotlib-base>=3.5" "seaborn>=0.11" "scipy>=1.7" "tqdm>=4.60" pip
+    micromamba clean --all --yes
+
+    # Install the metalite package and its `metalite` console command on PATH.
+    micromamba run -n base pip install --no-cache-dir /opt/metalite
+
+%environment
+    export PATH=/opt/conda/bin:$PATH
+
+%runscript
+    exec "$@"
+
+%help
+    Metalite core container.
+
+    This image carries the metalite package plus the lightweight python core.
+    Each module's heavy tools live in the per-module conda environments under
+    envs/. To include a module's tools, add its YAML in the %post section, e.g.:
+
+        micromamba install -y -n base -f /opt/metalite/envs/core.yaml
+
+    or create separate per-module images to keep each one small.

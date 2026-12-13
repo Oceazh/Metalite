@@ -1,0 +1,28 @@
+# Everything the binning path needs that is not pytorch and not CheckM2: the six classical and
+# marker-based binners, QuickBin, the aligners that measure coverage, SPAdes for reassembly, and
+# GUNC for the chimera check.
+#
+# One environment instead of three: these tools have no conflicting dependencies and share the
+# aligner and samtools stack, so they solve once and install once. The exceptions are the learned
+# binners (pytorch, in metalite-nn) and CheckM2, which has no common solution with GUNC.
+name: metalite-core
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - metabat2 >=2.15
+  - maxbin2 >=2.2.7
+  - concoct >=1.1.0
+  # All three aligners, so --aligner needs no second install.
+  - minimap2 >=2.24
+  - bwa >=0.7.17
+  - bwa-mem2 >=2.2
+  - samtools >=1.15
+  # reassemble_bins runs SPAdes on each bin's recruited reads.
+  - spades >=3.15
+  # bin_refinement's chimera check, on by default.
+  - gunc >=1.0.5
+  # QuickBin (BBTools) is Java, so openjdk is pinned here: `--quickbin` must work in the env that
+  # holds the binners, without a second install.
+  - bbmap >=39
+  - openjdk >=17

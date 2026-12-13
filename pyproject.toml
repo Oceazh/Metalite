@@ -1,0 +1,170 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "metalite"
+version = "0.1.0"
+description = "Metalite: binning, bin refinement and bin reassembly for metagenomics"
+readme = "README.md"
+requires-python = ">=3.13"
+license = "MIT"
+authors = [
+    { name = "Gherman Uritskiy" },
+]
+keywords = [
+    "metagenomics", "bioinformatics", "binning", "metagenome-assembled genomes", "MAG",
+    "bin refinement", "bin reassembly", "bin quality",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+# Every runtime dependency has an upper bound as well as a floor. With floors alone, `pip install
+# metalite` pulled pandas 3 and numpy 2.5, two untested majors with breaking changes, and the
+# failure was a TypeError in a plotting helper after a 40-minute assembly. Each bound admits the
+# major this tree is tested against and stops before the next. For 0.x packages the minor is the
+# breaking unit, so the bound is the next minor.
+#
+# Versions tested (the .venv this suite runs in): numpy 2.5.4, pandas 3.0.6, matplotlib 3.11.2,
+# seaborn 0.13.2, scipy 1.18.1, biopython 1.88, tqdm 4.70.1.
+# To raise a bound, run the suite against the new major first, then change it here and update
+# this list.
+dependencies = [
+    "biopython>=1.79,<2",
+    # The bundled helper scripts (plot_binning_results, plot_reassembly, make_heatmap,
+    # blobology/makeblobplot) run in the host interpreter, so their plotting/table stack
+    # is a required dependency.
+    "numpy>=1.20,<3",
+    "pandas>=1.3,<4",
+    "matplotlib>=3.5,<4",
+    "seaborn>=0.11,<0.14",
+    # seaborn.clustermap (quant_bins heatmap) needs scipy for the hierarchical clustering
+    "scipy>=1.7,<2",
+    # Progress bars for Metalite's own long loops (metalite.progress works without it,
+    # but it is small).
+    "tqdm>=4.60,<5",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "pytest-cov>=4.0",
+    # Lint/type tools are pinned so CI, the pre-push hooks and local runs use the same versions
+    # (a newer tool with new rules can break CI).
+    "ruff==0.16.8",
+    "black==26.5.1",
+    "isort==5.13.2",
+    "mypy==2.3.1",
+    "pre-commit>=3.0",
+]
+docs = [
+    "mkdocs>=1.5",
+    "mkdocs-material>=9.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/Oceazh/metalite"
+Repository = "https://github.com/Oceazh/metalite"
+Changelog = "https://github.com/Oceazh/metalite/blob/main/CHANGELOG"
+Issues = "https://github.com/Oceazh/metalite/issues"
+
+[project.scripts]
+metalite = "metalite.cli:main"
+# Same entry point under a shorter name.
+bl = "metalite.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+# The environment specs and their lockfiles are shipped with the package, because
+# `metalite install-env` needs them after a plain `pip install metalite` as well as in a clone.
+"metalite" = ["envs/*.yaml", "envs/locks/*.lock", "envs/README.md"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+# Vendored third-party code is kept close to upstream so it can be re-synced, so it is not
+# linted.
+extend-exclude = ["src/metalite/vendor"]
+
+[tool.ruff.lint]
+# Metalite uses printf-style formatting and typing.List/Optional throughout. Ruff's
+# "modernise" rules flag that on almost every line (~560 of ~570 findings), so these style-only
+# rules are ignored. Converting to `list`/`X | None` is a possible one-pass change later, now that
+# the minimum Python is 3.13.
+ignore = [
+    "UP031",   # printf-style string formatting (house style)
+    "UP006",   # use `list` instead of `List` for annotations
+    "UP045",   # use `X | None` instead of `Optional[X]`
+    "UP008", "UP035",
+    "FA100",   # `from __future__ import annotations`: not needed at py3.13, and adding it
+               # to the plotting scripts would only add diff noise
+]
+
+[tool.ruff.lint.per-file-ignores]
+# The bundled helper scripts are executable entry points run as `python -m ...`, with
+# module-level argv handling and sys.path setup.
+"src/metalite/scripts/**" = ["E402", "EXE001", "EXE002"]
+"tests/**" = ["E402"]
+
+[tool.black]
+line-length = 100
+target-version = ["py313"]
+# Vendored code is kept close to upstream so it can be re-synced; reformatting it would make
+# diffs against upstream unreadable.
+extend-exclude = "src/metalite/vendor"
+
+[tool.isort]
+profile = "black"          # so isort and black agree about import formatting
+line_length = 100
+known_first_party = ["metalite"]
+extend_skip_glob = ["src/metalite/vendor/*"]
+
+[tool.mypy]
+# No fixed python_version: each CI matrix job runs mypy under its own interpreter, so it both
+# checks that Python version and parses third-party stubs (e.g. numpy's PEP 695 `type` aliases)
+# with a matching grammar. Pinning it made mypy reject newer numpy stubs on the newest interpreter.
+files = ["src/metalite"]
+exclude = "src/metalite/vendor"
+# Settings for a codebase with untyped scientific dependencies: annotations are checked where
+# they exist and required on new code, and third-party libraries without stubs (biopython,
+# matplotlib, seaborn) need not be silenced one import at a time.
+ignore_missing_imports = true
+check_untyped_defs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+no_implicit_optional = true
+show_error_codes = true
+
+[[tool.mypy.overrides]]
+# The ported helper scripts are procedural module-level scripts: they run top to bottom and reuse
+# names like `data` and `max_x` for each plot. Their functions are type-checked but their
+# module-level bodies are not.
+module = "metalite.scripts.*"
+check_untyped_defs = false
+
+[[tool.mypy.overrides]]
+# The three plotting scripts: straight-line matplotlib code ported from MetaWrap1, verified by
+# running it.
+module = [
+    "metalite.scripts.plot_binning_results",
+    "metalite.scripts.plot_reassembly",
+    "metalite.scripts.make_heatmap",
+]
+ignore_errors = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    # Run with use_conda_envs = true: for the few tests about env resolution itself. See conftest.
+    "conda_envs: the test needs conda env wrapping switched on",
+    # Sees the host's real cores/memory/disk instead of conftest's fixed test machine.
+    "real_machine: the test measures the actual host rather than the fixed test machine",
+]

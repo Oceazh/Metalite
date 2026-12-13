@@ -1,0 +1,16 @@
+from metalite import logging as mwlog
+
+
+def test_banner_borders_and_width():
+    out = mwlog.format_comment("hello world", "-")
+    lines = out.split("\n")
+    # leading blank line + top border + content + bottom border + trailing blank
+    assert lines[0] == ""
+    assert lines[1] == "-" * 120
+    assert lines[-2] == "-" * 120
+    assert lines[-1] == ""
+    # every content line is exactly 120 chars wide and framed by 5 delimiters
+    for line in lines[2:-2]:
+        assert len(line) == 120
+        assert line.startswith("-----") and line.endswith("-----")
+        assert "hello world" in line

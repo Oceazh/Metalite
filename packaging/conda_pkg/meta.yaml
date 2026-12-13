@@ -1,0 +1,55 @@
+package:
+  name: metalite
+  version: "0.1.0"
+
+source:
+  # Build from the checkout that contains this recipe (packaging/conda_pkg/meta.yaml).
+  # A release build can switch this to `git_url`/`url` and a tag instead.
+  path: ../..
+
+build:
+  noarch: python
+  number: 0
+  # Dependencies come from [run] below, so pip must not resolve its own copies from PyPI.
+  script: "{{ PYTHON }} -m pip install . --no-deps -vv"
+  entry_points:
+    - metalite = metalite.cli:main
+    - bl = metalite.cli:main
+
+# The core package is light: python plus the plotting/table stack the bundled helper scripts use
+# (they run in the host interpreter, so these are required). Keep this list in step with
+# [project].dependencies in pyproject.toml. The external tools (metabat2, spades, checkm2, ...) live
+# in the three environments under src/metalite/envs/, which `metalite install-env` builds.
+requirements:
+  host:
+    - python >=3.13
+    - pip
+    - setuptools >=61
+  run:
+    - python >=3.13
+    - biopython >=1.79,<2
+    - numpy >=1.20,<3
+    - pandas >=1.3,<4
+    # The conda-forge library package; it provides the matplotlib module and pyplot without
+    # pulling a GUI toolkit.
+    - matplotlib-base >=3.5,<4
+    - seaborn >=0.11,<0.14
+    - scipy >=1.7,<2
+    - tqdm >=4.60,<5
+
+test:
+  imports:
+    - metalite
+    - metalite.cli
+  commands:
+    - metalite -v
+    - bl -v
+    - metalite --help
+    - metalite install-env --help
+
+about:
+  home: https://github.com/Oceazh/metalite
+  dev_url: https://github.com/Oceazh/metalite
+  summary: "Metalite: binning, bin refinement and bin reassembly for metagenomics."
+  license: MIT
+  license_file: LICENSE
