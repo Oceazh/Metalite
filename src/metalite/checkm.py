@@ -441,16 +441,26 @@ class BinScoreCache:
         return text
 
 
+#: Keywords :func:`run_checkm` forwards to :func:`run_checkm2`. Everything else a call site
+#: passes is a CheckM1-era option (``mem_gb``, ``reduced_tree``, ``checkm2``, ...) that no longer
+#: applies now that CheckM1 is out of the tree.
+_CHECKM2_KWARGS = ("threads", "env", "binner", "log_path", "database", "ttable")
+
+
 def run_checkm(bins_dir: str, **kwargs) -> str:
     """Score *bins_dir* with CheckM2 and write ``<bins_dir>.stats``.
 
     Kept as the scoring entry point for callers that used to choose a scorer. CheckM1 is no longer
-    part of the tree, so CheckM1-only keywords from older call sites (``checkm2=False``,
-    ``reduced``, ``full_tree``, ``pplacer``) are dropped here.
+    part of the tree, so its keywords from older call sites (``mem_gb``, ``reduced_tree``,
+    ``checkm2``, ``reduced``, ``full_tree``, ``pplacer``) are dropped instead of being forwarded.
+    ``checkm2_env`` is the environment CheckM2 runs in (``metalite-checkm2``); it takes precedence
+    over ``env``, which call sites still pass as the module's own (core) environment.
     """
-    for key in ("checkm2", "reduced", "full_tree", "pplacer"):
-        kwargs.pop(key, None)
-    return run_checkm2(bins_dir, **kwargs)
+    checkm2_env = kwargs.pop("checkm2_env", None)
+    forwarded = {key: kwargs[key] for key in _CHECKM2_KWARGS if key in kwargs}
+    if checkm2_env:
+        forwarded["env"] = checkm2_env
+    return run_checkm2(bins_dir, **forwarded)
 
 
 def run_checkm_cached(
