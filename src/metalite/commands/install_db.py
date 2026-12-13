@@ -8,7 +8,7 @@ already look complete are skipped, so re-running is safe.
     metalite install-db checkm2 gunc      # just these two
     metalite install-db --all             # everything (large: see --list for sizes)
     metalite install-db --for viruses     # what one module needs
-    
+
 ``--all`` takes many hours and several hundred GB. ``--small`` installs a capped variant where one
 exists, for smoke tests.
 
@@ -35,10 +35,10 @@ import threading
 import time
 from typing import Callable, Deque, Dict, Iterator, List, NamedTuple, Optional, Sequence, Set, Tuple
 
-from .. import interrupt as _interrupt
 from .. import downloads as _downloads
+from .. import interrupt as _interrupt
 from ..cliformat import make_parser
-from ..config import MODULE_ENVS, OPTIONAL_ENVS, env_prefix, find_config
+from ..config import OPTIONAL_ENVS, env_prefix, find_config
 
 # Databases are independent and mostly network-bound, so several are fetched at once. The default
 # is modest so a slow link is not saturated.
@@ -56,11 +56,13 @@ _CAPTURE_LINES = 400
 #: installer. Thread-local so concurrent installers keep their output separate.
 _CAPTURED = threading.local()
 
+
 def _say(*lines: str) -> None:
     with _PRINT_LOCK:
         for line in lines:
             print(line)
         sys.stdout.flush()
+
 
 class Database(NamedTuple):
     key: Optional[str]  # metalite.toml [databases] key, None if the tool stores its own path
@@ -90,6 +92,7 @@ class Database(NamedTuple):
     def size(self) -> str:
         """The download size. Kept for ``quickstart._print_database_guidance``, which reads it."""
         return self.download
+
 
 # Sizes are measurements where available; otherwise the download size is reused for on-disk.
 # Sources: gunc's ~13 GB is a reported on-disk measurement and checkm2's ~3 GB comes
@@ -121,6 +124,7 @@ DATABASES: Dict[str, Database] = {
 #: Unit factors to GB, for parsing the registry's human-readable size strings into totals.
 _SIZE_UNITS: Dict[str, float] = {"MB": 1.0 / 1024, "GB": 1.0, "TB": 1024.0}
 
+
 def _gigabytes(size: str) -> float:
     """Parse one of this registry's size strings ("399 MB", "~110 GB") into GB.
 
@@ -129,9 +133,11 @@ def _gigabytes(size: str) -> float:
     number, _, unit = size.replace("~", "").strip().partition(" ")
     return float(number) * _SIZE_UNITS[unit.strip()]
 
+
 def _total(sizes: List[str]) -> str:
     """Sum size strings for the totals row, always marked `~` because the inputs are mixed."""
     return "~%d GB" % round(sum(_gigabytes(size) for size in sizes))
+
 
 def _print_list() -> None:
     """Print the database table with download, on-disk and ``--small`` sizes, and totals."""
@@ -168,12 +174,14 @@ def _print_list() -> None:
     print("\n  Install into a directory of your choice with --dir (default ~/metalite_dbs).")
     print("  Each database's path is written to your config file as it finishes.\n")
 
+
 # --- shared helpers ---------------------------------------------------------------------
 
 #: Process group of each child started by :func:`_run` that is still running. An interrupt kills
 #: the whole group, since the curl writing the file may be several processes below the child.
 _DOWNLOAD_GROUPS: Set[int] = set()
 _GROUPS_LOCK = threading.Lock()
+
 
 @contextlib.contextmanager
 def _tracked(child: subprocess.Popen) -> Iterator[None]:
@@ -191,6 +199,7 @@ def _tracked(child: subprocess.Popen) -> Iterator[None]:
         with _GROUPS_LOCK:
             _DOWNLOAD_GROUPS.discard(child.pid)
 
+
 def _terminate_downloads() -> None:
     """SIGTERM every download process group still running, and forget it.
 
@@ -206,6 +215,7 @@ def _terminate_downloads() -> None:
             os.killpg(pgid, signal.SIGTERM)
         except OSError:
             continue
+
 
 def _run(cmd: List[str], **kw) -> int:
     """Run *cmd*, capturing its output into this thread's buffer when there is one.
@@ -238,6 +248,7 @@ def _run(cmd: List[str], **kw) -> int:
                 sink.append(line.rstrip("\n"))
         return child.wait()
 
+
 def _install_capturing(name: str, target: str, small: bool, jobs: int) -> Tuple[bool, List[str]]:
     """Run one installer with its child output captured, and hand back whatever it said.
 
@@ -256,12 +267,14 @@ def _install_capturing(name: str, target: str, small: bool, jobs: int) -> Tuple[
         _CAPTURED.lines = None
     return ok, list(sink)
 
+
 def _failure_tail(output: List[str]) -> List[str]:
     """The last few captured lines, indented under the FAILED line they explain."""
     tail = output[-FAILURE_TAIL_LINES:]
     if not tail:
         return ["    (the installer produced no output)"]
     return ["    %s" % line for line in tail]
+
 
 #: Seconds a `.part` must be unmodified before it is resumed.
 #:
@@ -270,6 +283,7 @@ def _failure_tail(output: List[str]) -> List[str]:
 #: gaps are much shorter than this (`--retry 3` backs off 1s, 2s, 4s). Refusing a dead `.part`
 #: only costs a message naming the file to delete.
 LIVE_PART_SECONDS = 120
+
 
 def _another_writer(part: str) -> bool:
     """Does *part* look like a file another `install-db` is still writing? Prints the reason.
@@ -288,6 +302,7 @@ def _another_writer(part: str) -> bool:
         "(.part modified %.0fs ago); wait for it or delete %s" % (max(idle, 0.0), part)
     )
     return True
+
 
 #: Exit codes of the two downloaders, in words, for the failure message.
 ARIA2C_EXIT_CODES: Dict[int, str] = {
@@ -318,10 +333,12 @@ UNREACHABLE = {"aria2c": {2, 6, 19, 29}, "curl": {6, 7, 28, 35, 52, 56}}
 #: Seconds to wait before each retry of a download whose server could not be reached.
 UNREACHABLE_DELAYS: Tuple[float, ...] = (15.0, 60.0, 240.0)
 
+
 def _exit_code(problem: str) -> Tuple[str, Optional[int]]:
     """The downloader and exit code named in a ``downloads.download`` failure, if there is one."""
     found = re.search(r"\b(aria2c|curl) exited (-?\d+)", problem)
     return (found.group(1), int(found.group(2))) if found else ("", None)
+
 
 def _explain(problem: str) -> str:
     """*problem* with the downloader's exit code put into words, where it is known."""
@@ -330,10 +347,12 @@ def _explain(problem: str) -> str:
     problem = problem.replace(" after 1 attempt(s)", "")
     return "%s (%s)" % (problem, meaning) if meaning else problem
 
+
 def _quiet_attempts(line: str) -> None:
     """``say`` for ``downloads.download``: drop its per-attempt line, which ``_fetch`` prints itself."""
     if not line.lstrip().startswith("attempt "):
         print(line)
+
 
 def _fetch(url: str, dest: str, delays: Optional[Sequence[float]] = None) -> bool:
     """Download *url* to *dest*, verified, resuming a partial file that no other process is writing.
@@ -382,6 +401,7 @@ def _fetch(url: str, dest: str, delays: Optional[Sequence[float]] = None) -> boo
         sink.extend(message.split("\n  "))
     return False
 
+
 def _extract(archive: str, into: str) -> bool:
     """Unpack *archive* into *into*, refusing members that would land outside it.
 
@@ -415,6 +435,7 @@ def _extract(archive: str, into: str) -> bool:
         return False
     return True
 
+
 def _untar(archive: str, into: str) -> None:
     """`_extract`, and remove the archive once it has been unpacked.
 
@@ -423,6 +444,7 @@ def _untar(archive: str, into: str) -> None:
     """
     if _extract(archive, into):
         os.remove(archive)
+
 
 def _gunzip(archive: str, dest: str) -> bool:
     """Decompress *archive* to *dest*, removing the archive. Streamed, not read into memory."""
@@ -433,6 +455,7 @@ def _gunzip(archive: str, dest: str) -> bool:
     os.replace(tmp, dest)
     os.remove(archive)
     return os.path.isfile(dest) and os.path.getsize(dest) > 0
+
 
 def _escapes(member: tarfile.TarInfo) -> bool:
     """Would extracting *member* write outside the destination directory?
@@ -447,6 +470,7 @@ def _escapes(member: tarfile.TarInfo) -> bool:
             return True
     return False
 
+
 def _env_run(env: str, cmd: List[str], **kw) -> int:
     """Run *cmd* inside conda env *env*. Extra keywords go to :func:`_run`, `cwd` among them.
 
@@ -460,6 +484,7 @@ def _env_run(env: str, cmd: List[str], **kw) -> int:
     manager = runner.env_manager
     return _run([manager, "run"] + _run_flags(manager) + ["-n", env] + cmd, **kw)
 
+
 def dry_run() -> bool:
     """True if this is a ``--dry-run``: print the plan, touch nothing.
 
@@ -470,6 +495,7 @@ def dry_run() -> bool:
     from ..command import runner
 
     return bool(runner.dry_run)
+
 
 # --- what each installer fetches or runs -------------------------------------------------
 #
@@ -492,6 +518,7 @@ DOWNLOADERS: Dict[str, Tuple[str, Callable[[str, bool], List[str]]]] = {
     ),
 }
 
+
 def _run_downloader(name: str, target: str, small: bool) -> int:
     """Run *name*'s own downloader in the env that owns it.
 
@@ -509,14 +536,15 @@ def _run_downloader(name: str, target: str, small: bool) -> int:
         return 1
     return _env_run(env, argv(target, small))
 
+
 # --- is it already installed? ------------------------------------------------------------
 #
 # Used by the installers, to skip complete databases, and by the dry run, to report them.
 #
 # A database is installed when the path that would go into the config exists and is not empty.
 # Databases whose key is the install directory itself list marker files here.
-PRESENT_WHEN: Dict[str, Tuple[str, ...]] = {
-}
+PRESENT_WHEN: Dict[str, Tuple[str, ...]] = {}
+
 
 def _already_installed(name: str, target: str, small: bool) -> bool:
     """Is *name* complete in *target*? Never writes, so it is safe under a dry run."""
@@ -527,6 +555,7 @@ def _already_installed(name: str, target: str, small: bool) -> bool:
         key_file = db.small_key_file if (small and db.small_key_file) else db.key_file
         patterns = (db.key_glob or key_file or "",)
     return all(_exists_nonempty(os.path.join(target, pattern)) for pattern in patterns)
+
 
 def _exists_nonempty(pattern: str) -> bool:
     """Does *pattern* match a file with bytes in it, or a directory with something in it?
@@ -542,7 +571,9 @@ def _exists_nonempty(pattern: str) -> bool:
             return True
     return False
 
+
 # --- per-database installers -------------------------------------------------------------
+
 
 def _install_checkm2(target: str, small: bool, jobs: int = 8) -> bool:
     """CheckM2's DIAMOND reference, fetched by CheckM2 itself.
@@ -561,6 +592,7 @@ def _install_checkm2(target: str, small: bool, jobs: int = 8) -> bool:
         return False
     return _already_installed("checkm2", target, small)
 
+
 def _install_gunc(target: str, small: bool, jobs: int = 8) -> bool:
     """The GUNC proGenomes 2.1 diamond database.
 
@@ -577,6 +609,7 @@ def _install_gunc(target: str, small: bool, jobs: int = 8) -> bool:
         return False
     return _gunzip(archive, dmnd)
 
+
 INSTALLERS: Dict[str, Callable[..., bool]] = {
     "checkm2": _install_checkm2,
     "gunc": _install_gunc,
@@ -585,6 +618,7 @@ INSTALLERS: Dict[str, Callable[..., bool]] = {
 #: Databases whose installer runs a tool from a conda env, so one must exist. Checked before any
 #: download starts.
 TOOL_INSTALLED_DBS: Tuple[str, ...] = ("checkm2",)
+
 
 class Outcome(NamedTuple):
     """Result of one installer: the config key and value, success, and captured output."""
@@ -596,11 +630,13 @@ class Outcome(NamedTuple):
     #: The installer's captured child output, for quoting under a FAILED line.
     output: List[str]
 
+
 def _size_label(db: Database, small: bool) -> str:
     """Size label printed for a database, in both the plan and the real run."""
     if small and db.small_size:
         return "%s, --small" % db.small_size
     return "%s download, %s on disk" % (db.download, db.on_disk)
+
 
 def _planned_text(db: Database, small: bool, on_disk: bool) -> str:
     """The size string that applies to this install: the capped one under ``--small``.
@@ -611,9 +647,11 @@ def _planned_text(db: Database, small: bool, on_disk: bool) -> str:
         return db.small_size
     return db.on_disk if on_disk else db.download
 
+
 def _planned_size(db: Database, small: bool, on_disk: bool) -> float:
     """``_planned_text`` in GB, for totalling."""
     return _gigabytes(_planned_text(db, small, on_disk))
+
 
 def _planned_value(db: Database, target: str, small: bool) -> str:
     """The path that would go into the config for *db* installed in *target*.
@@ -627,17 +665,20 @@ def _planned_value(db: Database, target: str, small: bool) -> str:
     key_file = db.small_key_file if (small and db.small_key_file) else db.key_file
     return os.path.join(target, key_file) if key_file else target
 
+
 def _human_gb(size_gb: float) -> str:
     """Format GB with a suitable unit, so small totals do not print as "~0 GB"."""
     from .. import limits
 
     return limits.human(size_gb * 1024**3)
 
+
 def _held_archive_size(db: Database, small: bool) -> float:
     """GB of archive still on disk while *db* is unpacked, or 0 if it is not deleted afterwards."""
     if not db.archive_removed or (small and db.small_size):
         return 0.0
     return _planned_size(db, small, on_disk=False)
+
 
 def _space_needed(names: List[str], small: bool) -> Tuple[float, str]:
     """GB of free space needed to install *names*, and a note on what it includes.
@@ -664,6 +705,7 @@ def _space_needed(names: List[str], small: bool) -> Tuple[float, str]:
         )
     return on_disk + sum(held.values()), note
 
+
 def _limits_config(config: Optional[str]):
     """The ``[limits]`` of the config in effect, so its ``max_disk_fraction`` sets the ceiling.
 
@@ -678,6 +720,7 @@ def _limits_config(config: Optional[str]):
     except Exception as exc:  # noqa: BLE001 - a broken config must not stop the install
         print("note: could not read [limits] from the config (%s); using the defaults" % exc)
         return limits.LimitsConfig()
+
 
 def _disk_line(path: str, need_gb: float, limits_config=None, note: str = "") -> str:
     """ "N GB needed (note), <filesystem> is X% full (ceiling Y%, Z of headroom)".
@@ -701,17 +744,21 @@ def _disk_line(path: str, need_gb: float, limits_config=None, note: str = "") ->
         )
     return line
 
+
 # --- the dry run -------------------------------------------------------------------------
 #
 # `metalite --dry-run install-db <name>` prints what would be fetched, where it would go and
 # which config key would be set, without changing anything. The plan uses the same URL constants,
 # DOWNLOADERS entries and `_already_installed` check as the installers.
 
+
 def _fetch_step(url: str) -> str:
     return "download %s" % url
 
+
 def _env_step(env: str, argv: List[str]) -> str:
     return "run `%s` in conda env %s" % (" ".join(argv), env)
+
 
 def _plan_steps(name: str, target: str, small: bool, present: bool) -> List[str]:
     """The steps installing *name* would run, in order."""
@@ -727,6 +774,7 @@ def _plan_steps(name: str, target: str, small: bool, present: bool) -> List[str]
         ]
     # Unreachable while every registered database is handled above (checked by a test).
     return ["install %s" % name]
+
 
 def _print_plan(
     names: List[str],
@@ -785,10 +833,13 @@ def _print_plan(
     print("\n  Run again without --dry-run to install.\n")
     return 0
 
+
 # --- writing the config ------------------------------------------------------------------
+
 
 def _config_path(explicit: Optional[str]) -> str:
     return explicit or find_config() or os.path.expanduser("~/.metalite/config.toml")
+
 
 def _set_config_keys(path: str, values: Dict[str, str]) -> None:
     """Set ``key = "value"`` under [databases] in *path*, creating the file/section if needed.
@@ -828,6 +879,7 @@ def _set_config_keys(path: str, values: Dict[str, str]) -> None:
     with open(path, "w") as fh:
         fh.write("\n".join(lines).rstrip("\n") + "\n")
 
+
 def _needed_names(settings, invocations) -> Tuple[List[str], List[str]]:
     """The install-db names *invocations* need and lack, and a note for each database skipped.
 
@@ -849,6 +901,7 @@ def _needed_names(settings, invocations) -> Tuple[List[str], List[str]]:
         elif name not in names:
             names.append(name)
     return names, notes
+
 
 def _print_needed(label: str, names: List[str], notes: List[str], small: bool) -> None:
     """The databases to install for *label*, with download and on-disk sizes and their totals."""
@@ -873,6 +926,7 @@ def _print_needed(label: str, names: List[str], notes: List[str], small: bool) -
         print("  (none to install)")
     for note in notes:
         print("  %s" % note)
+
 
 def _resolve_for(args) -> Optional[List[str]]:
     """The names asked for by --for, after printing them; None on a bad value."""
@@ -899,6 +953,7 @@ def _resolve_for(args) -> Optional[List[str]]:
         names += [n for n in found if n not in names]
     print()
     return names
+
 
 def main(argv: List[str]) -> int:
     ap = make_parser(
@@ -1086,6 +1141,7 @@ def main(argv: List[str]) -> int:
         return 1
     print("All requested databases are installed. Verify with: metalite check\n")
     return 0
+
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))

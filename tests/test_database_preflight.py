@@ -111,7 +111,7 @@ def test_check_names_the_flag_that_skips_each_optional_database(check_cmd, tmp_p
     # Every database bin_refinement reads can be skipped, so a missing one is not a failure.
     assert rc == 0
     assert "Preflight OK for: bin_refinement" in out
-    gunc = [line for line in out.splitlines() if "GUNC_DB" in line][0]
+    gunc = next(line for line in out.splitlines() if "GUNC_DB" in line)
     assert "optional - skip with --skip-gunc" in gunc
 
 
@@ -174,9 +174,7 @@ def test_flags_decide_which_databases_are_needed():
     # database preflight only answers what a command reads.
     errors, _ = dbcheck.preflight(settings, [("bin_refinement", ["--skip-checkm"])])
     assert [e.split()[0] for e in errors] == ["GUNC_DB"]
-    errors, _ = dbcheck.preflight(
-        settings, [("bin_refinement", ["--skip-checkm", "--skip-gunc"])]
-    )
+    errors, _ = dbcheck.preflight(settings, [("bin_refinement", ["--skip-checkm", "--skip-gunc"])])
     assert errors == []
     # `binning --run-checkm` is the other way CheckM2 is needed. That need has no skip flag:
     # --run-checkm turns the scoring step on, and so the database is required.

@@ -33,7 +33,9 @@ def test_doctor_counts_a_missing_checkm2_env_as_a_failure(monkeypatch):
     from metalite.commands import doctor
 
     monkeypatch.setattr(doctor, "conda_env_exists", lambda env: False)
-    rows = {row["flag"]: row for row in doctor._check_optional_envs(["reassemble_bins"], Settings())}
+    rows = {
+        row["flag"]: row for row in doctor._check_optional_envs(["reassemble_bins"], Settings())
+    }
     assert rows["checkm2"]["default"] is True
     assert "install-env checkm2" in rows["checkm2"]["detail"]
     rows = {row["flag"]: row for row in doctor._check_optional_envs(["binning"], Settings())}

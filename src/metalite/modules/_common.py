@@ -535,7 +535,7 @@ def _write_incomplete(output: str, module: str, status: Optional[str]) -> None:
     """Write :data:`INCOMPLETE_MARKER` in *output*: running (*status* None) or stopped early."""
     import datetime
 
-    now = datetime.datetime.now(datetime.timezone.utc).astimezone().isoformat(timespec="seconds")
+    now = datetime.datetime.now(datetime.UTC).astimezone().isoformat(timespec="seconds")
     if status is None:
         lines = [
             "metalite %s started at %s and has not finished." % (module, now),

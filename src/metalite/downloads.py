@@ -20,7 +20,6 @@ import time
 import zlib
 from typing import Any, Callable, List, NamedTuple, Optional, Tuple
 
-
 #: Read size for hashing: few syscalls on large files, small memory use.
 _CHUNK = 8 * 1024 * 1024
 
@@ -286,5 +285,3 @@ def download(
         if attempt < attempts:
             time.sleep(delay * 2 ** (attempt - 1))
     return "%s check failed after %d attempt(s): %s" % (last.check, attempts, last.detail)
-
-

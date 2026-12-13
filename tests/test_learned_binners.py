@@ -92,7 +92,8 @@ def test_install_env_binners_flag_builds_that_set(specs_in, monkeypatch, tmp_pat
     built = {}
 
     def fake_create(module, env, yaml, force, log_dir, lock=None):
-        built[env] = open(yaml).read()
+        with open(yaml) as fh:
+            built[env] = fh.read()
         return module, True, os.path.join(log_dir, "x.log")
 
     monkeypatch.setattr(install_env, "ensure_env_manager", lambda: "mamba")

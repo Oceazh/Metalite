@@ -34,8 +34,7 @@ OK, MISSING, INCOMPLETE = "OK", "MISSING", "INCOMPLETE"
 #: ``required`` files must all be present. ``any_of`` is satisfied by one match, for databases
 #: whose filenames vary by build (the BLAST database's name is configurable; bmtagger's index is
 #: named after the host genome). A key absent from this table is only checked for existence.
-DB_CONTENTS: Dict[str, Dict[str, Sequence[str]]] = {
-    }
+DB_CONTENTS: Dict[str, Dict[str, Sequence[str]]] = {}
 
 
 def _matches(directory: str, pattern: str) -> List[str]:

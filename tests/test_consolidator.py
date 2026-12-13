@@ -625,7 +625,7 @@ def test_no_flag_gives_the_default_with_no_note(capsys):
     [
         (["--consolidator", "refiner"], "refiner", None),
         (["--consolidator", "strict-refiner"], "strict-refiner", None),
-            (["--mw1-refinement"], "metawrap1", None),
+        (["--mw1-refinement"], "metawrap1", None),
         # Every spelling these methods have had, each still accepted with a one-line note.
         (["--consolidator", "coverage"], "refiner", "older name; using --consolidator refiner"),
         (["--consolidator", "default"], "refiner", "older name; using --consolidator refiner"),
@@ -772,10 +772,6 @@ def test_the_old_names_are_accepted_but_not_listed(capsys):
     with pytest.raises(SystemExit):
         bin_refinement._parse_args(["-o", "o", "-A", "a", "--consolidator", "nonsense"])
     assert "invalid choice" in capsys.readouterr().err
-
-
-
-
 
 
 def test_a_mw1_run_cannot_be_resumed_with_the_default_and_the_reverse(
@@ -1099,7 +1095,7 @@ def test_the_refiners_flags_are_refused_where_they_would_be_ignored(tmp_path, sc
     ]
     for extra in (
         ["--coverage-consolidator", "--mw1-refinement"],
-            ["--coverage-consolidator", "--consolidator", "strict-refiner"],
+        ["--coverage-consolidator", "--consolidator", "strict-refiner"],
         ["--coverage-consolidator", "--near-threshold-margin", "10,0"],
         # The refiner's flags apply to it and are refused with the other methods, under either
         # spelling.

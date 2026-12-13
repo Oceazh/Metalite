@@ -17,18 +17,11 @@ import os
 import shutil
 import subprocess
 import sys
+import tomllib as _toml
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Set, Tuple
 
-from metalite.limits import (
-    LIMITS_KEYS,
-    LimitsConfig,
-    LimitsError,
-    config_from_table,
-    machine_gpus,
-)
-
-import tomllib as _toml
+from metalite.limits import LIMITS_KEYS, LimitsConfig, LimitsError, config_from_table, machine_gpus
 
 # One conda env per workflow. Modules that run the same tools or run in sequence share an env, so
 # the aligner/samtools stack is solved once. Every grouping below was solved against conda-forge +
@@ -106,12 +99,12 @@ OPTIONAL_TOOLS_BY_MODULE: Dict[str, List[str]] = {
 COMEBIN_TOOL = "run_comebin.sh"
 
 
-def neural_backend(settings: "Settings") -> str:
+def neural_backend(settings: Settings) -> str:
     """``"cpu"`` or ``"cuda"``: which nn build ``[install] neural_backend`` selects here."""
     return "cuda" if neural_spec(settings.neural_backend) == "nn-cuda" else "cpu"
 
 
-def optional_env_tools(env_base: str, settings: "Settings") -> List[str]:
+def optional_env_tools(env_base: str, settings: Settings) -> List[str]:
     """Tools to probe in an optional env on this machine.
 
     ``metalite-nn`` holds only the learned binners selected for it (``[install] neural_binners``),
@@ -157,6 +150,7 @@ OPTIONAL_DB_KEYS = {
 #: point directly to their respective DIAMOND ``.dmnd`` database files.
 FILE_DB_KEYS = {"GUNC_DB", "CHECKM2DB"}
 
+
 @dataclass(frozen=True)
 class DbNeed:
     """One database a module reads, and the flags that decide whether it is needed.
@@ -175,6 +169,7 @@ class DbNeed:
     fallback: str = ""
     warn_only: bool = False
     note: str = ""
+
 
 #: Databases each module reads, with the flags that make each one needed or not. `check`, `doctor`
 #: and `batch`'s preflight read this table. A module that is absent reads no database.
@@ -196,8 +191,10 @@ DB_ENV_VARS: Dict[str, str] = {
     "CHECKM2DB": "CHECKM2DB",
 }
 
+
 class ConfigError(Exception):
     """The config file cannot be used as written."""
+
 
 @dataclass
 class Settings:
@@ -248,6 +245,7 @@ class Settings:
     def module_override(self, module: str) -> Dict[str, object]:
         return self.overrides.get(module, {})
 
+
 def find_config(explicit: Optional[str] = None) -> Optional[str]:
     """Locate the metalite.toml to use, or None if only in-code defaults apply."""
     candidates = [
@@ -259,6 +257,7 @@ def find_config(explicit: Optional[str] = None) -> Optional[str]:
         if path and os.path.isfile(path):
             return path
     return None
+
 
 #: The keys ``[settings]`` understands. Any other key is reported as an error.
 SETTINGS_KEYS = {
@@ -331,7 +330,7 @@ def neural_spec(backend: str = "auto") -> str:
     return "nn-cuda" if backend == "cuda" else "nn-cpu"
 
 
-def default_neural_binners(settings: "Settings") -> List[str]:
+def default_neural_binners(settings: Settings) -> List[str]:
     """Learned binners a fresh nn env gets when ``[install] neural_binners`` is unset.
 
     SemiBin2 only on a CPU build: VAMB and (more importantly) COMEBin are opt-in there, because
@@ -343,13 +342,13 @@ def default_neural_binners(settings: "Settings") -> List[str]:
     return ["semibin"]
 
 
-def neural_binners(settings: "Settings") -> List[str]:
+def neural_binners(settings: Settings) -> List[str]:
     """The learned binners selected for the nn env, in canonical order."""
     chosen = settings.neural_binners or default_neural_binners(settings)
     return [binner for binner in NEURAL_BINNERS if binner in chosen]
 
 
-def neural_deps(settings: "Settings") -> List[str]:
+def neural_deps(settings: Settings) -> List[str]:
     """The conda dependency lines the selected learned binners add to the nn spec."""
     deps: List[str] = []
     for binner in neural_binners(settings):
@@ -357,19 +356,21 @@ def neural_deps(settings: "Settings") -> List[str]:
     return deps
 
 
-def neural_tool_names(settings: "Settings") -> List[str]:
+def neural_tool_names(settings: Settings) -> List[str]:
     """Executables ``doctor``/``check`` should find in the nn env for the selected binners."""
     return [NEURAL_BINNER_TOOLS[binner] for binner in neural_binners(settings)]
+
 
 def _did_you_mean(name: str, known: Iterable[str]) -> str:
     """`` (did you mean 'x'?)`` for the closest known name, or "" if nothing is close."""
     matches = difflib.get_close_matches(name, list(known), n=1, cutoff=0.6)
     return " (did you mean %r?)" % matches[0] if matches else ""
 
+
 #: Database keys that are recognised but no longer used, with what to use instead. They come from
 #: older configs, so they produce a note and do not stop a run.
-RETIRED_DB_KEYS = {
-}
+RETIRED_DB_KEYS: Dict[str, str] = {}
+
 
 def check_config(data: Dict[str, Any], path: str = "") -> Tuple[List[str], List[str]]:
     """Check a parsed config. Returns ``(problems, notes)``.
@@ -431,8 +432,7 @@ def check_config(data: Dict[str, Any], path: str = "") -> Tuple[List[str], List[
         if chosen is not None:
             if not isinstance(chosen, list) or not all(isinstance(b, str) for b in chosen):
                 problems.append(
-                    "install.neural_binners must be a list of names, e.g. "
-                    '[\"semibin\", \"vamb\"]'
+                    "install.neural_binners must be a list of names, e.g. " '["semibin", "vamb"]'
                 )
             else:
                 unknown = [b for b in chosen if b not in NEURAL_BINNERS]
@@ -460,6 +460,7 @@ def check_config(data: Dict[str, Any], path: str = "") -> Tuple[List[str], List[
                     % (key, where, suggestion)
                 )
     return problems, notes
+
 
 def load_settings(explicit: Optional[str] = None, strict: bool = True) -> Settings:
     """Load Settings from the resolved config file (or defaults if none found).
@@ -523,6 +524,7 @@ def load_settings(explicit: Optional[str] = None, strict: bool = True) -> Settin
         neural_backend=str(data.get("install", {}).get("neural_backend", "auto")),
         neural_binners=list(data.get("install", {}).get("neural_binners") or []),
     )
+
 
 def env_dirs() -> List[str]:
     """Directories conda/mamba keep environments in, most authoritative first.
@@ -597,6 +599,7 @@ def env_dirs() -> List[str]:
             unique.append(d)
     return unique
 
+
 #: Environment names from Metalite 2.0.x, which had one env per tool. They are mapped to the
 #: current envs because the 2.0.x documentation and error messages use them.
 LEGACY_ENV_ALIASES: Dict[str, str] = {
@@ -618,6 +621,7 @@ LEGACY_ENV_ALIASES: Dict[str, str] = {
     "learned": "metalite-nn",
 }
 
+
 def legacy_module_for(name: str) -> Optional[str]:
     """The module a 2.0.x env name belonged to, when that module still exists.
 
@@ -629,6 +633,7 @@ def legacy_module_for(name: str) -> Optional[str]:
         return None
     module = name.split("-", 1)[0]
     return module if module in MODULE_ENVS else None
+
 
 #: ENV_REGISTRIES (below) lists every registry that maps a name onto a conda env:
 #:
@@ -672,6 +677,7 @@ def tools_for_name(name: str) -> List[str]:
             return shared
     return []
 
+
 #: Order is precedence: a module name wins over a tool name, which wins over an env base name,
 #: which wins over a 2.0.x alias. Declared here, after all four dicts above exist.
 ENV_REGISTRIES: Tuple[Mapping[str, str], ...] = (
@@ -680,6 +686,7 @@ ENV_REGISTRIES: Tuple[Mapping[str, str], ...] = (
     OPTIONAL_ENVS_BY_MODULE,
     LEGACY_ENV_ALIASES,
 )
+
 
 def resolve_env_name(name: str) -> Optional[str]:
     """The conda env *name* refers to, or None if it refers to nothing.
@@ -704,15 +711,18 @@ def resolve_env_name(name: str) -> Optional[str]:
         return prefixed
     return None
 
+
 def known_envs() -> Set[str]:
     """Every conda env name this package can create or use."""
     return {env for registry in ENV_REGISTRIES for env in registry.values()}
+
 
 def installable_names() -> List[str]:
     """Every name the env commands accept, for an error message that can be acted on."""
     names = {key for registry in ENV_REGISTRIES for key in registry}
     names |= {env.removeprefix("metalite-") for env in known_envs()}
     return sorted(names)
+
 
 def explain_unknown_name(name: str) -> List[str]:
     """Lines to print for a name that resolves to nothing, including a near-miss suggestion."""
@@ -723,6 +733,7 @@ def explain_unknown_name(name: str) -> List[str]:
         lines.append("Did you mean '%s'?" % close[0])
     lines.append("Known names: %s" % ", ".join(options))
     return lines
+
 
 def listed_env_prefixes() -> Dict[str, str]:
     """Basename to prefix for every env the installed env manager lists.
@@ -766,6 +777,7 @@ def listed_env_prefixes() -> Dict[str, str]:
             break
     return found
 
+
 def conda_env_exists(env: str) -> bool:
     """True if a conda env named *env* exists, wherever the env manager keeps it.
 
@@ -783,6 +795,7 @@ def conda_env_exists(env: str) -> bool:
         return True
     return env in listed_env_prefixes()
 
+
 def check_databases(settings: Settings) -> List[Tuple[str, str, bool, str]]:
     """Return (key, value, present, used_by) for each known database key.
 
@@ -794,6 +807,7 @@ def check_databases(settings: Settings) -> List[Tuple[str, str, bool, str]]:
         present = bool(value) and os.path.exists(value)
         results.append((key, value, present, used_by))
     return results
+
 
 def env_prefix(env: str) -> Optional[str]:
     """Where a conda env lives, or None if it does not exist.
@@ -807,6 +821,7 @@ def env_prefix(env: str) -> Optional[str]:
         if os.path.isdir(candidate):
             return candidate
     return listed_env_prefixes().get(env)
+
 
 def active_conda_root() -> Optional[str]:
     """The conda/mamba installation that ``-n <name>`` resolves names against, or None.
@@ -828,6 +843,7 @@ def active_conda_root() -> Optional[str]:
         return os.path.dirname(parent)
     return prefix
 
+
 def prefix_in_active_root(prefix: str) -> bool:
     """Whether *prefix* lives under the active conda root, so that ``-n`` could have found it.
 
@@ -839,6 +855,7 @@ def prefix_in_active_root(prefix: str) -> bool:
     prefix = os.path.normpath(prefix)
     return prefix == root or prefix.startswith(root + os.sep)
 
+
 def tool_in_env(tool: str, env: str) -> Optional[bool]:
     """Whether *tool* is executable inside *env*, or None if the env does not exist.
 
@@ -849,6 +866,7 @@ def tool_in_env(tool: str, env: str) -> Optional[bool]:
     if prefix is None:
         return None
     return os.access(os.path.join(prefix, "bin", tool), os.X_OK)
+
 
 def check_tools(modules: List[str]) -> List[Tuple[str, str, bool]]:
     """Return (tool, module, reachable) for the tools used by the given modules.

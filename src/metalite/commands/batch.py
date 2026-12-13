@@ -28,8 +28,7 @@ import time
 from collections import namedtuple
 from typing import Dict, List, Optional, Tuple
 
-from .. import constants
-from .. import limits
+from .. import constants, limits
 from ..cliformat import make_parser
 from ..command import run, runner
 from ..config import load_settings
@@ -175,7 +174,9 @@ def load_sheet(path: str) -> Sheet:
                 % (name, path, layout)
             )
         if layout == "paired" and not r2:
-            raise ValueError("sample %r in %s: layout is 'paired' but no 'r2' was given" % (name, path))
+            raise ValueError(
+                "sample %r in %s: layout is 'paired' but no 'r2' was given" % (name, path)
+            )
         layouts.add(layout)
         samples.append(
             Sample(
@@ -205,8 +206,13 @@ def load_sheet(path: str) -> Sheet:
         raise ValueError("%s: [batch] jobs must be a whole number, got %r" % (path, jobs)) from None
     if jobs < 1:
         raise ValueError("%s: [batch] jobs must be at least 1, got %d" % (path, jobs))
-    return Sheet(samples=samples, binners=list(binners), refinement=refinement,
-                 reassembly=reassembly, jobs=jobs)
+    return Sheet(
+        samples=samples,
+        binners=list(binners),
+        refinement=refinement,
+        reassembly=reassembly,
+        jobs=jobs,
+    )
 
 
 def _binners(value, path: str) -> Tuple[str, ...]:
@@ -228,13 +234,13 @@ def _binners(value, path: str) -> Tuple[str, ...]:
             )
         if name not in _binning.BINNERS:
             raise ValueError(
-                "%s: %r is not a binner. Use one of: %s" % (path, token, ", ".join(_binning.BINNERS))
+                "%s: %r is not a binner. Use one of: %s"
+                % (path, token, ", ".join(_binning.BINNERS))
             )
         if name not in BATCH_BINNERS:
             raise ValueError(
                 "%s: %s bins from a depth table, which batch does not build; it reads every "
-                "sample's reads itself. Use one of: %s"
-                % (path, name, ", ".join(BATCH_BINNERS))
+                "sample's reads itself. Use one of: %s" % (path, name, ", ".join(BATCH_BINNERS))
             )
         if name not in cleaned:
             cleaned.append(name)
@@ -264,9 +270,7 @@ def _all_reads(samples: List[Sample]) -> List[str]:
 
 
 def _binner_dirs(study: str, sample: str, binners: List[str]) -> List[str]:
-    return [
-        os.path.join(study, INITIAL_BINNING, sample, "%s_bins" % b) for b in binners
-    ]
+    return [os.path.join(study, INITIAL_BINNING, sample, "%s_bins" % b) for b in binners]
 
 
 def _refined_dir(study: str, sample: str, refinement_args: List[str]) -> str:
@@ -304,7 +308,12 @@ def plan(
             _Step(
                 sample=sample.name,
                 module="binning",
-                argv=["-a", sample.assembly, "-o", os.path.join(study, INITIAL_BINNING, sample.name)]
+                argv=[
+                    "-a",
+                    sample.assembly,
+                    "-o",
+                    os.path.join(study, INITIAL_BINNING, sample.name),
+                ]
                 + thread_args
                 + reads
                 + _binner_flags(binners),
@@ -419,7 +428,7 @@ def example_sheet() -> str:
 
 def _elapsed(seconds: float) -> str:
     """A short duration for a completion line: ``12s``, ``4m12s``, ``1h04m``."""
-    seconds = int(round(seconds))
+    seconds = round(seconds)
     if seconds < 60:
         return "%ds" % seconds
     minutes, secs = divmod(seconds, 60)
@@ -484,6 +493,9 @@ def _run_stage(
         for step in stage:
             _run_step(step, config, None)
         return []
+    # The parallel path is only used when several steps run at once, which is when
+    # main() creates LOGS/; assert it so _log_path below takes a str.
+    assert log_dir is not None, "a multi-job stage writes to LOGS/"
 
     from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
@@ -508,7 +520,10 @@ def _run_stage(
                 except BaseException as exc:  # noqa: BLE001 - collected and reported by main
                     failures.append((step, exc))
                     comm("")
-                    warning("%s failed; its output is in %s.stderr" % (step.label, _log_path(log_dir, step)))
+                    warning(
+                        "%s failed; its output is in %s.stderr"
+                        % (step.label, _log_path(log_dir, step))
+                    )
                     continue
                 comm(
                     "%s finished in %s; log: %s.stdout"
@@ -572,7 +587,9 @@ def main(argv: List[str]) -> int:
     if runner.resume:
         skipped = [step for step in steps if _finished(step.output)]
         for step in skipped:
-            comm("skipping %s: it finished (run_config.json present, no RUN_INCOMPLETE)" % step.label)
+            comm(
+                "skipping %s: it finished (run_config.json present, no RUN_INCOMPLETE)" % step.label
+            )
         steps = [step for step in steps if step not in skipped]
         if not steps:
             announcement("BATCH: EVERY STEP IS ALREADY DONE")
@@ -591,10 +608,10 @@ def main(argv: List[str]) -> int:
     for stage in _stages(steps):
         failures = _run_stage(stage, jobs, args.config, log_dir)
         if failures:
-            for step, exc in failures:
-                print("")
+            for step, failure in failures:
+                print()
                 print("%s failed:" % step.label)
-                print(str(exc))
+                print(str(failure))
             error(
                 "%d of %d step(s) failed. Their output is in %s."
                 % (len(failures), len(stage), log_dir or "the output above")

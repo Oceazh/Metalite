@@ -3,15 +3,13 @@
 from __future__ import annotations
 
 import re
+import tomllib as _toml
 
 import pytest
 
 from metalite import gunc
 from metalite.commands import completion, config_cmd
 from metalite.modules import bin_refinement
-
-import tomllib as _toml
-
 
 # --- GUNC flag names -------------------------------------------------------------------------
 

@@ -23,7 +23,6 @@ def test_a_file_valued_database_pointing_at_a_file_is_usable(tmp_path):
     assert described["problem"] == "not a file"
 
 
-
 def test_checkm2_database_accepts_file(tmp_path):
     """CHECKM2DB points to a DIAMOND file, not a directory."""
     db = tmp_path / "uniref100.KO.1.dmnd"

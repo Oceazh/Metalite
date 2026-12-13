@@ -114,9 +114,7 @@ def _plan(tmp_path, **batch_table):
     path = _two_samples(tmp_path, **batch_table)
     sheet = batch.load_sheet(path)
     study = str(tmp_path / "study")
-    steps = batch.plan(
-        sheet.samples, sheet.binners, sheet.refinement, sheet.reassembly, study, 8
-    )
+    steps = batch.plan(sheet.samples, sheet.binners, sheet.refinement, sheet.reassembly, study, 8)
     return steps, sheet.samples
 
 
@@ -187,16 +185,24 @@ layout = "single"
     sheet = batch.load_sheet(_sheet(tmp_path, body))
     with pytest.raises(ValueError, match="needs a read pair"):
         batch.plan(
-            sheet.samples, sheet.binners, sheet.refinement, sheet.reassembly,
-            str(tmp_path / "study"), None,
+            sheet.samples,
+            sheet.binners,
+            sheet.refinement,
+            sheet.reassembly,
+            str(tmp_path / "study"),
+            None,
         )
 
 
 def test_the_thread_grant_is_optional(tmp_path):
     sheet = batch.load_sheet(_two_samples(tmp_path, binners="semibin2"))
     steps = batch.plan(
-        sheet.samples, sheet.binners, sheet.refinement, sheet.reassembly,
-        str(tmp_path / "study"), None,
+        sheet.samples,
+        sheet.binners,
+        sheet.refinement,
+        sheet.reassembly,
+        str(tmp_path / "study"),
+        None,
     )
     assert all("-t" not in s.argv for s in steps)
 

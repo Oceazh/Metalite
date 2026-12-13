@@ -21,10 +21,6 @@ def _args(*extra):
     return bin_refinement._parse_args(["-A", "a", "-B", "b", "-o", "o"] + list(extra))
 
 
-
-
-
-
 def test_threads_also_bound_it():
     """At least one thread per call."""
     assert bin_refinement.checkm_jobs(_args("-t", "4", "-m", "700"), 7) == 4

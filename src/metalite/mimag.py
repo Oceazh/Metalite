@@ -94,7 +94,8 @@ UNKNOWN = "unknown"
 NO_EVIDENCE_HINT = (
     "No rRNA/tRNA evidence was found, so bins that clear 90/5 are tagged %s rather than "
     "high quality. This tree measures the rRNA and tRNA genes only from a Bakta or Infernal "
-    "result handed to tag_mimag; without one, the tier stays unverified." % "high_quality_unverified_rrna"
+    "result handed to tag_mimag; without one, the tier stays unverified."
+    % "high_quality_unverified_rrna"
 )
 
 #: Bakta names a tRNA by amino acid in its product column: ``tRNA-Ala(tgc)``. The trailing digit in

@@ -44,6 +44,7 @@ from ..config import (
 # default is kept low for slow connections; raise it with -t.
 DEFAULT_PARALLEL_ENVS = 4
 
+
 def format_duration(seconds: float) -> str:
     """Format a duration as ``45s``, ``3m12s`` or ``1h04m``, for progress lines."""
     seconds = max(0.0, seconds)
@@ -55,12 +56,14 @@ def format_duration(seconds: float) -> str:
     hours, minutes = divmod(minutes, 60)
     return "%dh%02dm" % (hours, minutes)
 
+
 def still_building_line(building: List[str], total: int) -> str:
     """``  still building: reads, learned (2 of 12)``, or ``""`` when none is building."""
     if not building:
         return ""
     names = sorted(env.removeprefix("metalite-") for env in building)
     return "  still building: %s (%d of %d)" % (", ".join(names), len(names), total)
+
 
 def envs_dir() -> str:
     """Locate the ``envs/`` directory of yaml environment specs.
@@ -84,6 +87,7 @@ def envs_dir() -> str:
     # Fallback: the old repo-relative path, so an error names a plausible location.
     return os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "envs"))
 
+
 def _env_spec(env: str, backend: str = "auto") -> str:
     """The yaml basename that builds *env*.
 
@@ -101,6 +105,7 @@ def _env_spec(env: str, backend: str = "auto") -> str:
 def _env_yaml(env: str, backend: str = "auto") -> str:
     """Locate the yaml that builds conda environment *env*."""
     return os.path.join(envs_dir(), "%s.yaml" % _env_spec(env, backend))
+
 
 def _nn_spec_path(settings) -> str:
     """The yaml to build ``metalite-nn`` from: the base spec plus the selected learned binners.
@@ -157,6 +162,7 @@ def _env_for(name: str) -> Optional[str]:
     """
     return resolve_env_name(name)
 
+
 def _resolve_or_explain(name: str) -> Optional[str]:
     """Like _env_for, but prints suggestions when the name is unknown."""
     env = _env_for(name)
@@ -170,6 +176,7 @@ def _resolve_or_explain(name: str) -> Optional[str]:
     for line in explain_unknown_name(name):
         print(line)
     return None
+
 
 def ensure_env_manager() -> Optional[str]:
     """The conda-family executable to create environments with, or None after explaining.
@@ -240,9 +247,11 @@ def lock_platform() -> str:
     prefix = {"linux": "linux", "darwin": "osx", "windows": "win"}.get(system, system)
     return "%s-%s" % (prefix, arch)
 
+
 def lock_path(module: str, plat: Optional[str] = None) -> str:
     """Where a module's lockfile lives: ``envs/locks/<module>.<platform>.lock``."""
     return os.path.join(envs_dir(), "locks", "%s.%s.lock" % (module, plat or lock_platform()))
+
 
 def write_lockfile(module: str, env: str, plat: Optional[str] = None) -> Optional[str]:
     """Write an exact-build lockfile for an existing env. Returns the path, or None.
@@ -282,6 +291,7 @@ def write_lockfile(module: str, env: str, plat: Optional[str] = None) -> Optiona
         fh.write(header)
         fh.write(out.stdout)
     return path
+
 
 def _create_one(
     module: str, env: str, yaml: str, force: bool, log_dir: str, lock: Optional[str] = None
@@ -458,10 +468,7 @@ def main(argv: List[str]) -> int:
                 )
         todo.append((module, env, yaml, lock))
     if any(env == "metalite-nn" for _m, env, _y, _l in todo):
-        print(
-            "  learned binners for metalite-nn: %s"
-            % ", ".join(neural_binners(settings))
-        )
+        print("  learned binners for metalite-nn: %s" % ", ".join(neural_binners(settings)))
 
     if todo and runner.dry_run:
         # The global --dry-run prints the commands without running them.

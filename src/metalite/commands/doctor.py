@@ -16,9 +16,8 @@ import os
 import re
 import subprocess
 import sys
-from typing import Dict, List, Optional, Tuple
-
 import tomllib as _toml
+from typing import Dict, List, Optional, Tuple
 
 from .. import dbcheck as _dbcheck
 from ..cliformat import make_parser
@@ -502,13 +501,7 @@ def _check_optional_envs(modules: List[str], settings) -> List[dict]:
     default bin scorer); only those count towards the exit code, since opt-in envs may be absent.
     Present envs are probed so a broken one is reported before a long run.
     """
-    from ..config import (
-        DEFAULT_OPTIONAL_ENVS,
-        OPTIONAL_ENV_OWNERS,
-        OPTIONAL_ENVS,
-    )
-
-    from ..config import neural_binners
+    from ..config import DEFAULT_OPTIONAL_ENVS, OPTIONAL_ENV_OWNERS, OPTIONAL_ENVS, neural_binners
 
     neural_flag_binner = {"semibin2": "semibin", "vamb": "vamb", "comebin": "comebin"}
     rows: List[dict] = []

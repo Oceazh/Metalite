@@ -18,10 +18,8 @@ order) and the command form, not every size/flag permutation.
 
 import hashlib
 import os
-import re
 
 import pytest
-from _banner import unbanner
 
 from metalite import checkm as checkm_mod
 from metalite.constants import BIN_EXTENSION

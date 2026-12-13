@@ -23,7 +23,9 @@ def _bin_set(parent, name: str) -> str:
 
 
 def _args(*values: str):
-    args = bin_refinement._parse_args(["-o", "out"] + [a for value in values for a in ("-b", value)])
+    args = bin_refinement._parse_args(
+        ["-o", "out"] + [a for value in values for a in ("-b", value)]
+    )
     return args
 
 

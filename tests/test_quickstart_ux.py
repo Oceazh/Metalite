@@ -9,13 +9,13 @@ No test touches conda, the network or a database; each fakes the steps it does n
 
 from __future__ import annotations
 
+import tomllib as _toml
+
 import pytest
 from _banner import unbanner
 
 from metalite import cli
 from metalite.commands import config_cmd, install_env, quickstart
-
-import tomllib as _toml
 
 
 @pytest.fixture

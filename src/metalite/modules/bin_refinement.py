@@ -65,7 +65,6 @@ from ..io.seqio import contig_id, fasta_files, iter_fasta
 from ..progress import bar
 from ..pyrun import PY
 from ..utils import strip_trailing_slash
-from ..validate import check_fasta
 from ._common import (
     Raw,
     absolutize_paths,
@@ -334,7 +333,7 @@ def _parse_args(argv: List[str]) -> argparse.Namespace:
         "admits a candidate only while most of its sequence is still novel against the bins "
         "already kept; 'strict-refiner' (the default in earlier releases) uses -c/-x as a gate on the "
         "candidate pool, ranks what survives on completeness - W * contamination and packs "
-            "aggregates in one pass, and needs -a."
+        "aggregates in one pass, and needs -a.",
     )
     p.add_argument(
         "--mw1-refinement",
@@ -678,11 +677,7 @@ def collect_bin_sets(args) -> List[str]:
         error("No bin sets given. Pass them with -b DIR1,DIR2,... (or -b once per folder).")
     ordered: List[str] = []
     for path in given:
-        if (
-            os.path.isdir(path)
-            and not _holds_bins(path)
-            and _has_subdirectories(path)
-        ):
+        if os.path.isdir(path) and not _holds_bins(path) and _has_subdirectories(path):
             detected = _detect_bin_sets(path)
             if detected:
                 comm(
@@ -1011,9 +1006,7 @@ def assembly_for_bins(assembly: str, work: str) -> str:
     if any(new != contig_id(old) for new, old, _seq in renamed):
         reasons.append("headers need the same normalisation the bins got")
     if empty:
-        reasons.append(
-            "%d record(s) have no sequence" % len(empty)
-        )
+        reasons.append("%d record(s) have no sequence" % len(empty))
     comm("writing %s: %s" % (os.path.basename(normalized), "; ".join(reasons)))
     with open(normalized, "w") as fh:
         fh.writelines(">%s\n%s\n" % (new, seq) for new, _old, seq in renamed if seq)
@@ -1794,7 +1787,7 @@ def main(argv: List[str]) -> int:
                 "bin set %s" % bin_set_label(i),
             )
             for i, path in enumerate(bin_sets)
-        ]
+        ],
     )
     rec = start_run("bin_refinement", args, env, settings, inputs=list(bin_sets))
 

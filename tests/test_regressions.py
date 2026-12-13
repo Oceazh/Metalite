@@ -6,9 +6,7 @@ noted. One test per bug or invariant.
 
 import os
 
-from _banner import unbanner
-
-from metalite.modules import _common, binning
+from metalite.modules import binning
 
 # --- CONCOCT bin splitting must not truncate contig names at the first dot --------------
 

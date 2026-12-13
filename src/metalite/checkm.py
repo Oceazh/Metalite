@@ -40,6 +40,7 @@ __all__ = [
     "write_stats",
 ]
 
+
 def summarize(bin_stats_ext_tsv: str, binner: Optional[str] = None) -> List[List[str]]:
     """Parse CheckM's bin_stats_ext.tsv into rows matching the Metalite .stats format.
 
@@ -67,6 +68,7 @@ def summarize(bin_stats_ext_tsv: str, binner: Optional[str] = None) -> List[List
             rows.append(row)
     return rows
 
+
 def write_stats(rows: List[List[str]], out_path: str, binner: Optional[str] = None) -> None:
     """Write a .stats file: header, then rows sorted by completeness (descending)."""
     header = list(STATS_HEADER) + (["binner"] if binner is not None else [])
@@ -74,6 +76,7 @@ def write_stats(rows: List[List[str]], out_path: str, binner: Optional[str] = No
     with open(out_path, "w") as fh:
         fh.write("\t".join(header) + "\n")
         fh.writelines("\t".join(row) + "\n" for row in rows_sorted)
+
 
 def stats_scorer(stats_path: str) -> Optional[str]:
     """``checkm2`` or ``checkm1``: which CheckM wrote the ``.stats.tsv`` at *stats_path*.
@@ -90,6 +93,7 @@ def stats_scorer(stats_path: str) -> Optional[str]:
             if len(cut) > 4 and not cut[4].startswith("skipped:"):
                 return "checkm2" if cut[4] == "checkm2" else "checkm1"
     return None
+
 
 def tag_mimag(stats_path: str, evidence_dir: Optional[str] = None) -> List[_mimag.Assessment]:
     """Append MIMAG quality columns to a ``.stats.tsv`` written here. Returns one verdict per row.
@@ -113,11 +117,13 @@ def tag_mimag(stats_path: str, evidence_dir: Optional[str] = None) -> List[_mima
     evidence = _mimag.collect_evidence(evidence_dir, names) if evidence_dir else {}
     return _mimag.annotate_stats(stats_path, evidence)
 
+
 def count_bins(bins_dir: str, extension: str = BIN_EXTENSION) -> int:
     """Number of bin fastas in *bins_dir*."""
     if not os.path.isdir(bins_dir):
         return 0
     return len([f for f in os.listdir(bins_dir) if f.endswith(extension)])
+
 
 def require_bins(bins_dir: str, context: str = "") -> None:
     """Fail with an actionable message if *bins_dir* holds no bins.
@@ -136,6 +142,7 @@ def require_bins(bins_dir: str, context: str = "") -> None:
 #: CheckM1's memory guidance in GB: ~40 for the full genome tree, under 16 with ``--reduced_tree``
 FULL_TREE_GB = 40
 REDUCED_TREE_GB = 16
+
 
 def summarize_checkm2(quality_report_tsv: str, binner: Optional[str] = None) -> List[List[str]]:
     """Parse CheckM2's ``quality_report.tsv`` into the same rows as :func:`summarize`.
@@ -181,6 +188,7 @@ def summarize_checkm2(quality_report_tsv: str, binner: Optional[str] = None) -> 
             )
     return rows
 
+
 def checkm2_database() -> str:
     """The configured ``CHECKM2DB``, or ``""`` if there is none.
 
@@ -195,6 +203,7 @@ def checkm2_database() -> str:
     except Exception:  # noqa: BLE001 - an unreadable config is the config checker's business
         return ""
 
+
 #: Command templates, filled with :func:`metalite.cmdtemplate.fill_command` so a path with a space
 #: stays one argument. The two CheckM2 options are appended only when set.
 CHECKM2_PREDICT = (
@@ -202,6 +211,7 @@ CHECKM2_PREDICT = (
 )
 CHECKM2_DATABASE = "--database_path {db}"
 CHECKM2_TTABLE = "--ttable {ttable}"
+
 
 def run_checkm2(
     bins_dir: str,
@@ -258,6 +268,7 @@ def run_checkm2(
     write_stats(summarize_checkm2(report, binner=binner), stats_path, binner=binner)
     return stats_path
 
+
 # --- Making consolidation cheaper -------------------------------------------------------------
 #
 # bin_refinement scores 2^n-1 hybrid bin sets, and CheckM is nearly all of the cost. Two measured
@@ -287,6 +298,7 @@ MIN_PLAUSIBLE_BIN_BP = 200_000
 # floor saved only 1.4 percentage points of sequence. Fragmentation reflects the assembly, not a
 # mixed bin.
 
+
 def bin_shape(path: str) -> Tuple[int, int, float]:
     """``(total_bp, n50, gc_fraction)`` for one bin, read once and reused.
 
@@ -310,6 +322,7 @@ def bin_shape(path: str) -> Tuple[int, int, float]:
             break
     return total, n50, (gc / (gc + at)) if (gc + at) else 0.0
 
+
 def implausible_reason(total_bp: int, n50: int = 0) -> Optional[str]:
     """Why this bin cannot pass 70/10, or None if it might. See MAX_PLAUSIBLE_BIN_BP.
 
@@ -321,6 +334,7 @@ def implausible_reason(total_bp: int, n50: int = 0) -> Optional[str]:
     if total_bp < MIN_PLAUSIBLE_BIN_BP:
         return "%.0f kb, too small to be 70%% of a genome" % (total_bp / 1e3)
     return None
+
 
 def bin_identity(path: str) -> str:
     """A content key for a bin, so the same set of contigs is scored only once.
@@ -340,6 +354,7 @@ def bin_identity(path: str) -> str:
         for header, seq in iter_fasta(path)
     )
     return hashlib.sha1("\n".join(ids).encode()).hexdigest()
+
 
 class BinScoreCache:
     """Remembers what CheckM said about a bin, keyed by the bin's contigs (:func:`bin_identity`).
@@ -424,6 +439,7 @@ class BinScoreCache:
         if self.shared is not None:
             text += " (shared score cache: %s)" % self.shared.summary()
         return text
+
 
 def run_checkm(bins_dir: str, **kwargs) -> str:
     """Score *bins_dir* with CheckM2 and write ``<bins_dir>.stats``.
@@ -518,6 +534,7 @@ def run_checkm_cached(
     write_stats(fresh + reused + skipped, stats_path, binner=binner)
     return stats_path
 
+
 def plan_scoring(
     bin_dirs: List[str], cache: BinScoreCache, prefilter: bool = True
 ) -> Dict[str, List[str]]:
@@ -549,6 +566,7 @@ def plan_scoring(
         plan[directory] = todo
     return plan
 
+
 def score_bins(label: str, bins: List[str], cache: BinScoreCache, **kwargs) -> None:
     """Score *bins* with one CheckM call and store their rows in *cache*.
 
@@ -561,6 +579,7 @@ def score_bins(label: str, bins: List[str], cache: BinScoreCache, **kwargs) -> N
     with cache.lock:
         cache.misses += len(bins)
     cache.save()
+
 
 def _score_staged(staged: str, bins: List[str], cache: BinScoreCache, kwargs) -> List[List[str]]:
     """Score *bins* as one CheckM call over a directory of symlinks, and return their rows."""
@@ -585,6 +604,7 @@ def _score_staged(staged: str, bins: List[str], cache: BinScoreCache, kwargs) ->
     shutil.rmtree(staged + ".checkm", ignore_errors=True)
     return rows
 
+
 def _remember(cache: BinScoreCache, bins: List[str], stats_path: str) -> None:
     """Store each scored bin's row under its content key, for the next set that contains it."""
     if not os.path.isfile(stats_path):
@@ -607,4 +627,3 @@ def _remember(cache: BinScoreCache, bins: List[str], stats_path: str) -> None:
                 from .scorecache import content_identity
 
                 cache.shared.put(content_identity(path), found[1:7])
-

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from metalite import command, dbcheck
+from metalite import dbcheck
 from metalite.commands import check, install_db
 
 
@@ -66,9 +66,7 @@ def _databases(tmp_path):
 def test_check_for_lists_only_what_the_command_needs(envs, tmp_path, capsys):
     dbs = _databases(tmp_path)
     gunc = dbs["GUNC_DB"]
-    rc = check.main(
-        ["--config", _config(tmp_path, **dbs), "--for", "bin_refinement -b B -o OUT"]
-    )
+    rc = check.main(["--config", _config(tmp_path, **dbs), "--for", "bin_refinement -b B -o OUT"])
     out = capsys.readouterr().out
     assert rc == 0
     assert "GUNC_DB" in out and str(gunc).replace("\\", "/") in out

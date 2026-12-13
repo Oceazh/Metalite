@@ -27,3 +27,6 @@ dev/
 *.zip
 .env-build-logs/
 *.swp
+
+# Local CI reproduction scratch space
+.ci-repro/

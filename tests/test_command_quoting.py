@@ -7,7 +7,6 @@ exist".
 
 from __future__ import annotations
 
-import os
 import shlex
 
 import pytest
@@ -161,5 +160,3 @@ def test_gunc_gets_whole_paths(monkeypatch):
     assert argv[argv.index("--input_dir") + 1] == "/p q/bins"
     assert argv[argv.index("--db_file") + 1] == "/db x/gunc.dmnd"
     assert argv[argv.index("--out_dir") + 1] == "/p q/bins.gunc"
-
-

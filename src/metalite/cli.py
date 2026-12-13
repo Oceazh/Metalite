@@ -18,12 +18,10 @@ from .utils import TableValueError
 
 # module name -> (import path, one-line description shown in help)
 MODULES = {
-
     "binning": (
         "metalite.modules.binning",
         "Initial binning (metaBAT2, MaxBin2, CONCOCT, SemiBin2, VAMB, COMEBin)",
     ),
-
     "bin_refinement": (
         "metalite.modules.bin_refinement",
         "Consolidate bin sets into a refined set",
@@ -45,7 +43,6 @@ UTILITIES = {
         "metalite.commands.batch",
         "Bin a cohort of separately assembled samples, each against every sample's reads",
     ),
-
     "check": ("metalite.commands.check", "Verify tools/databases (and conda envs) for a module"),
     "install-env": (
         "metalite.commands.install_env",
@@ -56,7 +53,6 @@ UTILITIES = {
         "metalite.commands.history_cmd",
         "Show every Metalite run on this machine, and when",
     ),
-
     # `doctor` is the documented name (with `--fix`); `test` is an older alias. `check` is for
     # scripts (pass/fail exit code); `doctor` gives a readable report.
     "doctor": (

@@ -11,11 +11,10 @@ from __future__ import annotations
 
 import os
 import re
+import tomllib as _toml
 from typing import Dict, List
 
 import pytest
-
-import tomllib as _toml
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -51,7 +50,7 @@ def test_the_version_is_the_same_in_every_file_that_states_it():
     from metalite import __version__
 
     for name, pattern in (
-            (os.path.join("packaging", "conda_pkg", "meta.yaml"), r'^\s*version:\s*"([^"]+)"'),
+        (os.path.join("packaging", "conda_pkg", "meta.yaml"), r'^\s*version:\s*"([^"]+)"'),
     ):
         with open(os.path.join(REPO, name)) as fh:
             found = re.search(pattern, fh.read(), re.MULTILINE)

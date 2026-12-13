@@ -328,8 +328,7 @@ def main(argv: List[str]) -> int:
     ap.add_argument(
         "--binning-only",
         action="store_true",
-        help="install only these modules' environments (%s)"
-        % ", ".join(BINNING_PATH),
+        help="install only these modules' environments (%s)" % ", ".join(BINNING_PATH),
     )
     ap.add_argument(
         "--modules", nargs="+", metavar="MODULE", help="install exactly these modules' envs"
@@ -431,7 +430,9 @@ def main(argv: List[str]) -> int:
                 envs_to_build, args.threads, args.from_lock, args.log_dir, args.binners
             )
         else:
-            rc_env = _run_install_env(envs_to_build, args.threads, args.from_lock, binners=args.binners)
+            rc_env = _run_install_env(
+                envs_to_build, args.threads, args.from_lock, binners=args.binners
+            )
         if rc_env != 0:
             _explain_failure(
                 "Environment creation",

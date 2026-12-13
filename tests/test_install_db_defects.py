@@ -10,7 +10,7 @@ import tarfile
 import pytest
 
 from metalite.commands import install_db
-from metalite.config import DB_KEYS, MODULE_ENVS, OPTIONAL_ENVS
+from metalite.config import OPTIONAL_ENVS
 
 #: Databases downloaded by their tool's own installer, with the config key each module reads.
 TOOL_MANAGED = (("checkm2", "CHECKM2DB"),)
@@ -141,7 +141,9 @@ def test_a_dry_run_plans_even_when_the_conda_env_is_missing(
     assert "checkm2" in out
 
 
-def test_a_missing_env_names_install_env_rather_than_the_managers_prefix(tmp_path, monkeypatch, capsys):
+def test_a_missing_env_names_install_env_rather_than_the_managers_prefix(
+    tmp_path, monkeypatch, capsys
+):
     """A missing env is reported with the `install-env` command, before the downloader runs.
 
     `quickstart` builds only the default envs, so opt-in envs are missing on a fresh machine.

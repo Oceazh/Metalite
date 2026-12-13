@@ -364,7 +364,7 @@ def _require_learned_binner(binner: str, env: str) -> None:
     from ..config import NEURAL_BINNER_TOOLS, env_prefix, neural_binners
 
     # The flag is --semibin2 but the package and config key are semibin.
-    key = {'semibin2': 'semibin'}.get(binner, binner)
+    key = {"semibin2": "semibin"}.get(binner, binner)
     tool = NEURAL_BINNER_TOOLS[key]
     prefix = env_prefix(env)
     if prefix and os.access(os.path.join(prefix, "bin", tool), os.X_OK):
@@ -373,8 +373,7 @@ def _require_learned_binner(binner: str, env: str) -> None:
     message = (
         "%s is not installed in %s on this machine.\n"
         "The learned binners are opt-in in the nn environment; install it with:\n"
-        "    metalite install-env nn --binners %s --force\n"
-        % (tool, env, ",".join(chosen))
+        "    metalite install-env nn --binners %s --force\n" % (tool, env, ",".join(chosen))
     )
     if binner == "comebin":
         message += (
@@ -390,6 +389,7 @@ def _require_learned_binner(binner: str, env: str) -> None:
 def _runner_for(spec: Binner):
     """The function that runs *spec*, looked up by name (they are defined below the table)."""
     return globals()[spec.runner]
+
 
 #: Binner tiers. Measured on CAMI2 gastrointestinal, three samples, after bin_refinement. "Clean
 #: HQ" counts bins that are >=70% complete, <=10% contaminated and non-chimeric by GUNC, joined per
@@ -1532,7 +1532,7 @@ def _run_quickbin(args, env, work, assembly_copy):
     bins_dir = os.path.join(args.output, "quickbin_bins")
     if not dry_run():
         ensure_dir(bins_dir)
-    heap = max(1, int(round((args.memory or 0) * QUICKBIN_HEAP_SHARE)))
+    heap = max(1, round((args.memory or 0) * QUICKBIN_HEAP_SHARE))
     run(
         fill_command(
             QUICKBIN,
@@ -1733,7 +1733,8 @@ def main(argv: List[str]) -> int:
         if spec.learned and getattr(args, spec.name)
     }
     for _binner, _env in learned_envs.items():
-        _require_learned_binner(_binner, _env)
+        if _env:
+            _require_learned_binner(_binner, _env)
     # The scorer for --run-checkm: CheckM1 is in the bin_refinement env, CheckM2 in its own.
     checkm1_env = checkm2_env = None
     if args.run_checkm:

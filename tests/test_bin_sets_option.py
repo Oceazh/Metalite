@@ -157,9 +157,7 @@ def test_mw1_refinement_works_with_four_sets(tmp_path, scored_dirs, monkeypatch)
         refined.append(words[words.index("-o") + 1])
         saved_argv, saved_cwd = sys.argv, os.getcwd()
         monkeypatch.setattr(time, "sleep", lambda _seconds: None)
-        sys.argv = ["binning_refiner"] + words[
-            words.index("metalite.vendor.binning_refiner") + 1 :
-        ]
+        sys.argv = ["binning_refiner"] + words[words.index("metalite.vendor.binning_refiner") + 1 :]
         os.chdir(kwargs["cwd"])
         try:
             runpy.run_module("metalite.vendor.binning_refiner", run_name="__main__")

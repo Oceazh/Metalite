@@ -20,7 +20,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def test_every_record_resolves_to_a_callable_runner():
     for spec in binning.BINNER_SPECS:
         runner = getattr(binning, spec.runner, None)
-        assert callable(runner), "%s names %r, which is not a function here" % (spec.name, spec.runner)
+        assert callable(runner), "%s names %r, which is not a function here" % (
+            spec.name,
+            spec.runner,
+        )
         assert binning._runner_for(spec) is runner
 
 
