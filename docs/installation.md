@@ -156,6 +156,13 @@ metalite install-env --all -t 4      # every environment, 4 at a time
 | `metalite-nn` | `nn-cpu.yaml` or `nn-cuda.yaml` | `binning --semibin2` / `--vamb` / `--comebin` | pytorch is large; `[install] neural_backend` picks the CPU or CUDA build, and `[install] neural_binners` picks which learned binners go in. Defaults: semibin on a CPU build, all three on a CUDA build. COMEBin is opt-in on CPU because its conda package pulls ~1.4 GB of CheckM1 data |
 | `metalite-checkm2` | `checkm2.yaml` | bin_refinement, reassemble_bins, `binning --run-checkm` | no common solution with GUNC |
 
+The specs end their channel list with `nodefaults`, so Anaconda's `defaults` channel never
+takes part in the solve. Without it, conda's default flexible channel priority can mix a package
+from `defaults` with conda-forge's build of the same stack; a `metalite-checkm2` built that way
+had `defaults`' tensorflow on top of conda-forge's libabseil, and CheckM2 then died on import with
+`undefined symbol: ...absl...`. The committed lockfiles are conda-forge-only builds and skip the
+solve entirely (`--from-lock`).
+
 Which optional environments a plain `install-env` builds is set in `metalite.toml`:
 
 ```toml

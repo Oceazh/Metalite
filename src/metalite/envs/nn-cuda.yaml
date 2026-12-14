@@ -14,6 +14,9 @@ channels:
   - nvidia
   - conda-forge
   - bioconda
+  # Anaconda's `defaults` channel would otherwise stay in the solve: its tensorflow mixed
+  # with conda-forge's libabseil and the environment failed on import.
+  - nodefaults
 dependencies:
   - pytorch >=2.1
   - pytorch-cuda >=12.1

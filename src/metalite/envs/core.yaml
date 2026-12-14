@@ -9,6 +9,9 @@ name: metalite-core
 channels:
   - conda-forge
   - bioconda
+  # Anaconda's `defaults` channel would otherwise stay in the solve: its tensorflow mixed
+  # with conda-forge's libabseil and the environment failed on import.
+  - nodefaults
 dependencies:
   - metabat2 >=2.15
   - maxbin2 >=2.2.7

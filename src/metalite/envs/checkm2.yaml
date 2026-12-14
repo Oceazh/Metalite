@@ -7,6 +7,9 @@ name: metalite-checkm2
 channels:
   - conda-forge
   - bioconda
+  # Anaconda's `defaults` channel would otherwise stay in the solve: its tensorflow mixed
+  # with conda-forge's libabseil and the environment failed on import.
+  - nodefaults
 dependencies:
   # >=1.1.0, not >=1.0.2: in 1.0.2 and earlier a genome's score depends on the other genomes in the
   # batch. Every quality number this pipeline reports comes from here.
