@@ -54,6 +54,21 @@ def _queue_bins(envs_dir, monkeypatch, with_lock: bool):
     return built
 
 
+def test_mirror_urls_are_rewritten_to_the_canonical_hosts():
+    """A lock written on a mirror-configured machine must not name the mirror."""
+    body = (
+        "@EXPLICIT\n"
+        "https://mirrors.tuna.tsinghua.edu.cn/anaconda/cloud/conda-forge/linux-64/x-1.0-0.conda#abc\n"
+        "https://mirrors.ustc.edu.cn/anaconda/pkgs/main/linux-64/y-1.0-0.conda#def\n"
+        "https://conda.anaconda.org/bioconda/linux-64/z-1.0-0.tar.bz2#ghi\n"
+    )
+    got = ie.canonical_lock_urls(body)
+    assert "mirrors." not in got
+    assert "https://conda.anaconda.org/conda-forge/linux-64/x-1.0-0.conda#abc" in got
+    assert "https://repo.anaconda.com/pkgs/main/linux-64/y-1.0-0.conda#def" in got
+    assert "https://conda.anaconda.org/bioconda/linux-64/z-1.0-0.tar.bz2#ghi" in got
+
+
 def test_from_lock_installs_the_committed_lockfile(envs_dir, monkeypatch):
     """--from-lock passes the environment's lockfile to the build.
 

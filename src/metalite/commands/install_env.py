@@ -15,6 +15,7 @@ from __future__ import annotations
 import concurrent.futures
 import os
 import platform
+import re
 import shutil
 import subprocess
 import tempfile
@@ -253,6 +254,27 @@ def lock_path(module: str, plat: Optional[str] = None) -> str:
     return os.path.join(envs_dir(), "locks", "%s.%s.lock" % (module, plat or lock_platform()))
 
 
+#: Mirror URL prefixes that `conda list --explicit` reports when the machine's channels point at
+#: a mirror, mapped back to the canonical host. A committed lockfile should be portable: created
+#: with conda-forge on a Tsinghua mirror, its URLs must not require that mirror to be reachable.
+_LOCK_URL_REWRITES = (
+    (re.compile(r"^https?://[^/]+/anaconda/cloud/"), "https://conda.anaconda.org/"),
+    (re.compile(r"^https?://[^/]+/anaconda/pkgs/"), "https://repo.anaconda.com/pkgs/"),
+)
+
+
+def canonical_lock_urls(text: str) -> str:
+    """Rewrite mirror package URLs in a lockfile body to the canonical conda hosts."""
+    lines = []
+    for line in text.splitlines():
+        for pattern, canonical in _LOCK_URL_REWRITES:
+            if pattern.match(line):
+                line = pattern.sub(canonical, line, count=1)
+                break
+        lines.append(line)
+    return "\n".join(lines) + ("\n" if text.endswith("\n") else "")
+
+
 def write_lockfile(module: str, env: str, plat: Optional[str] = None) -> Optional[str]:
     """Write an exact-build lockfile for an existing env. Returns the path, or None.
 
@@ -289,7 +311,7 @@ def write_lockfile(module: str, env: str, plat: Optional[str] = None) -> Optiona
     )
     with open(path, "w") as fh:
         fh.write(header)
-        fh.write(out.stdout)
+        fh.write(canonical_lock_urls(out.stdout or ""))
     return path
 
 
