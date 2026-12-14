@@ -4,9 +4,11 @@ The budget is resolved once from ``[limits]``, divided among concurrent workers,
 Without it, `batch` running N samples at once, each passing the configured thread count to its own
 tools, would request N times the machine.
 
-- Fractions are the default, so ``max_thread_fraction = 0.5`` means the same on any machine.
-  Absolute values (``max_threads``) are accepted and take precedence, for schedulers that allocate
-  a fixed number of cores.
+- Without an explicit ``-t`` (or ``[settings] threads``) a run uses a fraction of the machine,
+  ``max_thread_fraction = 0.5`` by default, so the same setting means the same share everywhere.
+  An explicit ``-t N`` is instead honoured up to the cores the run may use (cgroup- and
+  affinity-aware); ``--max-threads`` caps it at an absolute number. ``-t all`` means all those
+  cores. A Slurm job given 8 CPUs that passes ``-t 8`` therefore gets 8.
 - The machine is measured. In a container ``os.cpu_count()`` and ``SC_PHYS_PAGES`` report the
   host's cores and RAM, which can exceed the cgroup limits, so cgroup limits are read and the
   smaller value is used.
@@ -26,10 +28,10 @@ from functools import lru_cache
 from types import TracebackType
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Type
 
-#: Defaults, as a fraction of the machine. Threads are capped at half, since a workstation usually
-#: runs other work and oversubscribed cores lose time to contention. Memory is higher because
-#: assemblers either fit or fail; a fifth is left for the OS and page cache. Disk stops at 70% so
-#: the filesystem stays usable for other work.
+#: Defaults, as a fraction of the machine. Threads default to half when no -t is given, since a
+#: workstation usually runs other work; an explicit -t is honoured up to the cores the run may use
+#: (see resolve_threads). Memory is higher because assemblers either fit or fail; a fifth is left
+#: for the OS and page cache. Disk stops at 70% so the filesystem stays usable for other work.
 DEFAULT_THREAD_FRACTION = 0.5
 DEFAULT_MEMORY_FRACTION = 0.8
 DEFAULT_DISK_FRACTION = 0.7
@@ -401,6 +403,9 @@ class Budget:
     machine_gpus: int
     #: See :data:`DEFAULT_MIN_FREE_DISK_GB`; 0 means the fraction alone sets the ceiling.
     min_free_bytes: int = 0
+    #: Cores an explicit ``-t`` may ask for: ``min(max_threads, machine_cores)`` when
+    #: ``max_threads`` is set, else ``machine_cores``. ``threads`` is the (smaller) default budget.
+    thread_ceiling: int = 0
 
     @property
     def memory_gb(self) -> float:
@@ -426,6 +431,7 @@ class Budget:
             machine_memory_bytes=self.machine_memory_bytes,
             machine_gpus=self.machine_gpus,
             min_free_bytes=self.min_free_bytes,
+            thread_ceiling=self.thread_ceiling,
         )
 
     def describe(self) -> str:
@@ -494,8 +500,10 @@ def resolve(config: Optional[LimitsConfig] = None) -> Budget:
 
     if settings.max_threads is not None:
         threads = min(settings.max_threads, cores)
+        thread_ceiling = threads
     else:
         threads = max(1, int(cores * settings.max_thread_fraction))
+        thread_ceiling = cores
 
     if settings.max_memory_gb is not None:
         memory_bytes = min(int(settings.max_memory_gb * 1024**3), memory)
@@ -514,6 +522,7 @@ def resolve(config: Optional[LimitsConfig] = None) -> Budget:
         machine_memory_bytes=memory,
         machine_gpus=gpus,
         min_free_bytes=int(settings.min_free_disk_gb * 1024**3),
+        thread_ceiling=thread_ceiling,
     )
 
 

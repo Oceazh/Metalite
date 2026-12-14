@@ -823,40 +823,48 @@ def read_layout(args) -> _reads.ReadSet:
     return layout
 
 
+#: Returned by ``-t all`` before :func:`resolve_threads` turns it into the cores the run may use.
+THREADS_ALL = "all"
+
+
 def resolve_threads(args, settings: Settings) -> int:
-    """Final thread count for a run: an explicit ``-t`` wins, else the config, else the budget.
+    """Final thread count for a run.
 
-    ``-t`` defaults to ``None`` in every module so that an unset value differs from ``-t 1``.
-    ``-t all`` means every core the budget allows. With neither flag nor config ``threads``, the
-    budget is used, as for ``-m``.
-
-    The ``[limits]`` thread ceiling is enforced here, since every module's thread count passes
-    through this function. A request above the ceiling is capped, not refused.
+    An explicit ``-t N`` (or ``[settings] threads``) is honoured up to the cores this run may use:
+    ``[limits] max_threads`` when set, else the cores the process is allocated (cgroup- and
+    affinity-aware, so ``-t 8`` in a Slurm job given 8 CPUs gives 8). ``-t all`` means all of
+    those cores. Only the *default*, when neither ``-t`` nor ``[settings] threads`` is given, is
+    sized by ``[limits] max_thread_fraction`` (half the cores by default); that fraction no longer
+    clamps an explicit request. A request above the ceiling is capped, not refused. The resolved
+    value is written back to ``args.threads``, which modules read afterwards.
     """
     requested = getattr(args, "threads", None)
     budget = _limits.resolve(settings.limits)
-    if requested is None:
-        threads = settings.threads or budget.threads
-    else:
+    ceiling = budget.thread_ceiling or budget.machine_cores
+    if requested == THREADS_ALL:
+        threads = ceiling
+    elif requested is not None:
         threads = requested
+    elif settings.threads:
+        threads = settings.threads
+    else:
+        threads = budget.threads
     if threads < 1:
         error("--threads must be at least 1 (got %s)." % threads)
-    if threads > budget.threads:
-        # Warn only for an explicit -t. A capped config `threads` value is already covered by the
-        # budget line start_run prints.
-        if requested is not None:
-            if threads > budget.machine_cores:
+    if threads > ceiling:
+        if requested is not None or settings.threads:
+            if ceiling < budget.machine_cores:
                 warning(
-                    "Asked for %d threads but this machine has %d cores; using %d."
-                    % (threads, budget.machine_cores, budget.threads)
+                    "Asked for %d threads but [limits] max_threads caps a run at %d of this "
+                    "machine's %d cores; using %d."
+                    % (threads, ceiling, budget.machine_cores, ceiling)
                 )
             else:
                 warning(
-                    "Asked for %d threads but the budget allows %d of this machine's %d cores; "
-                    "using %d. Raise [limits] max_thread_fraction or max_threads to use more."
-                    % (threads, budget.threads, budget.machine_cores, budget.threads)
+                    "Asked for %d threads but this machine has %d cores; using %d."
+                    % (threads, budget.machine_cores, ceiling)
                 )
-        threads = budget.threads
+        threads = ceiling
     args.threads = threads
     return threads
 
@@ -964,9 +972,9 @@ def merge_paired_read_args(parser, args) -> None:
 def threads_arg(parser) -> None:
     """Add the standard ``-t/--threads`` option (default: the config's threads setting)."""
     help_text = (
-        "number of threads ('all' for every core the budget allows; default: [settings] "
-        "threads in metalite.toml, else the [limits] budget, %d%% of this machine's cores)"
-        % round(_limits.DEFAULT_THREAD_FRACTION * 100)
+        "number of threads; -t N is honoured up to the cores this run may use (Slurm/cgroup "
+        "aware), 'all' for all of them; default: [settings] threads in metalite.toml, else %d%% "
+        "of this machine's cores" % round(_limits.DEFAULT_THREAD_FRACTION * 100)
     )
     parser.add_argument(
         "-t",
@@ -978,9 +986,9 @@ def threads_arg(parser) -> None:
     )
 
 
-def _threads_value(text: str) -> int:
-    if str(text).strip().lower() == "all":
-        return os.cpu_count() or 1
+def _threads_value(text: str) -> int | str:
+    if str(text).strip().lower() == THREADS_ALL:
+        return THREADS_ALL
     try:
         return int(text)
     except ValueError:

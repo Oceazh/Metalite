@@ -343,7 +343,9 @@ metalite config init              # writes ~/.metalite/config.toml
 metalite config show              # prints the resolved settings
 ```
 
-- `[settings] threads` sets every module's default. `-t N` overrides it; `-t all` uses every core.
+- `[settings] threads` sets every module's default. `-t N` overrides it and is honoured up to the
+  cores this run may use (Slurm/cgroup aware), so `-t 8` in an 8-CPU job uses 8; `-t all` uses all
+  of them. Without either, the `[limits]` fraction (half the cores) sizes the run.
 - Database paths and settings go in `metalite.toml`.
 - `use_conda_envs = false` uses tools from your PATH instead of the conda envs.
 

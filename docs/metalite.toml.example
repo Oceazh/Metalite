@@ -3,8 +3,8 @@
 # Anything you don't set falls back to the in-code defaults documented in each module.
 
 [settings]
-# Default thread count when a module isn't given -t. If unset, modules use the [limits]
-# budget below, which scales with the machine. Set it to use one number for every module.
+# Default thread count when a module isn't given -t. It is honoured up to the cores the run
+# may use (Slurm/cgroup aware). Unset, modules use the [limits] default budget below.
 # threads = 8
 # Set false to run tools directly off your PATH instead of per-module conda envs.
 use_conda_envs = true
@@ -19,7 +19,9 @@ use_conda_envs = true
 # The budget is divided between concurrent steps: `metalite batch samples.toml -j 4` gives each
 # of four samples a quarter of it.
 #
-# Share of the cores a run may use (cgroup- and affinity-aware, not just nproc).
+# Share of the cores a run uses by default, when neither -t nor [settings] threads is given
+# (cgroup- and affinity-aware, not just nproc). An explicit -t N is honoured up to the cores the
+# run may use, not capped by this fraction.
 # max_thread_fraction = 0.5   # fraction of cores
 # Share of RAM a run may use; an unset -m resolves to this.
 # max_memory_fraction = 0.8   # fraction of RAM
@@ -33,7 +35,8 @@ use_conda_envs = true
 # card inflates the step's wall time, and its GPU cost cannot be separated from the other job's.
 # gpu_strict = false          # true or false
 #
-# Absolutes win over fractions when you give them, and are still clamped to the machine:
+# Absolutes win over fractions when you give them, and are still clamped to the machine.
+# max_threads is also the ceiling an explicit -t is capped at.
 # max_threads = 32            # threads
 # max_memory_gb = 128         # GB
 #

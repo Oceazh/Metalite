@@ -136,9 +136,15 @@ A `[limits]` block in `~/.metalite/config.toml` sets threads, memory, disk ceili
 every module. Defaults: half the cores, 80% of RAM, and stop when a filesystem the run writes to
 passes 70% full and has less than 200 GB free.
 
+The thread fraction sizes only the *default*, used when neither `-t` nor `[settings] threads` is
+given. An explicit `-t N` is honoured up to the cores the run may actually use (cgroup- and
+CPU-affinity aware), so `metalite binning -t 8` in a Slurm job given 8 CPUs runs every step with 8
+threads, and `-t all` uses all 8. `--max-threads` remains an absolute ceiling for both.
+
 ```toml
 [limits]
-# Share of the cores. max_threads = 32 sets a count instead and wins when both are given.
+# Share of the cores used by default (when -t is not given). max_threads = 32 sets a count
+# instead and wins when both are given; it is also the ceiling an explicit -t is capped at.
 max_thread_fraction = 0.5
 # Share of the RAM; also what an unset -m resolves to.
 max_memory_fraction = 0.8
@@ -160,10 +166,12 @@ Resource budget: 16/32 threads, 102.4 GB/128.0 GB memory, disk ceiling 70% with 
 
 * The budget is divided: `metalite batch sheet.toml -j 4` gives each of four concurrent samples a
   quarter, unless `-t` names a per-step grant.
-  With `--executor slurm` each job has its own allocation instead (see
-  [Running on Slurm](#running-on-slurm)).
-* `-t` and `-m` are capped to it, with a message naming the setting to raise. Unset, they resolve
-  to the budget.
+* An explicit `-t N` is honoured up to the cores this run may use (`max_threads` when set, else
+  the allocated cores); `-t all` requests all of them. Only the default (no `-t`, no
+  `[settings] threads`) is sized by `max_thread_fraction`; passing `-t 8` in an 8-CPU Slurm job
+  gives 8, not half of it. A request above the ceiling is capped with a message naming the limit.
+* `-m` is capped to the memory budget, with a message naming the setting to raise; unset, it
+  resolves to the budget.
 * The disk ceiling is a hard stop. A run will not start above it, and a run that crosses it is
   interrupted like Ctrl-C, so `--resume` continues from the last completed step. On a large
   filesystem the free space decides: a volume 70% full with terabytes free is not over the ceiling.

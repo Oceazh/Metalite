@@ -112,6 +112,55 @@ def test_resolve_threads_caps_to_the_budget(monkeypatch, tmp_path):
         _common.check_disk_space("assembly", Settings(), [], str(tmp_path))
 
 
+def test_an_explicit_thread_count_is_honoured_up_to_the_cores_the_run_may_use(monkeypatch):
+    """A Slurm job given 8 CPUs and `-t 8` gets 8; the default stays half (4)."""
+    from metalite.config import Settings
+    from metalite.modules import _common
+
+    machine(cores=8, monkeypatch=monkeypatch)
+    assert _common.resolve_threads(Args(threads=None), Settings()) == 4
+    assert _common.resolve_threads(Args(threads=8), Settings()) == 8
+    assert _common.resolve_threads(Args(threads=6), Settings()) == 6
+
+    over = Args(threads=16)
+    assert _common.resolve_threads(over, Settings()) == 8  # capped at the job's 8 cores
+    assert over.threads == 8
+
+
+def test_all_means_every_core_the_run_may_use(monkeypatch):
+    from metalite.config import Settings
+    from metalite.modules import _common
+
+    machine(cores=8, monkeypatch=monkeypatch)
+    assert _common.resolve_threads(Args(threads="all"), Settings()) == 8
+    capped = Settings(limits=limits.LimitsConfig(max_threads=6))
+    assert _common.resolve_threads(Args(threads="all"), capped) == 6
+
+
+def test_the_settings_thread_count_is_honoured_above_the_default_fraction(monkeypatch):
+    from metalite.config import Settings
+    from metalite.modules import _common
+
+    machine(cores=8, monkeypatch=monkeypatch)
+    assert _common.resolve_threads(Args(threads=None), Settings(threads=8)) == 8
+
+
+def test_max_thread_fraction_still_sizes_the_default(monkeypatch):
+    from metalite.config import Settings
+    from metalite.modules import _common
+
+    machine(cores=8, monkeypatch=monkeypatch)
+    limits_all = Settings(limits=limits.LimitsConfig(max_thread_fraction=1.0))
+    assert _common.resolve_threads(Args(threads=None), limits_all) == 8
+
+
+def test_threads_all_parses_to_the_sentinel():
+    from metalite.modules import _common
+
+    assert _common._threads_value("all") == _common.THREADS_ALL
+    assert _common._threads_value("8") == 8
+
+
 def test_a_monitor_stopped_mid_sample_does_not_interrupt_the_next_step(monkeypatch):
     """A watcher already inside sample() does not interrupt after stop() has been called.
 
