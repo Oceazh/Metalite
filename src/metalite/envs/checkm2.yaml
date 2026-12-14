@@ -1,4 +1,4 @@
-﻿# CheckM2, alone, because it cannot be solved with anything else here.
+# CheckM2, alone, because it cannot be solved with anything else here.
 #
 # CheckM2 and the CheckM1/GUNC/DAS Tool set have no common solution (checked against conda-forge
 # + bioconda), so the solver forces this split. CheckM2 is also the faster scorer and the one every
@@ -7,20 +7,23 @@ name: metalite-checkm2
 channels:
   - conda-forge
   - bioconda
-  - defaults
+  # Anaconda's `defaults` channel would otherwise stay in the solve: its tensorflow mixed with
+  # conda-forge's libabseil and CheckM2 then failed on import (undefined symbol ...absl...).
+  - nodefaults
 dependencies:
   # >=1.1.0, not >=1.0.2: in 1.0.2 and earlier a genome's score depends on the other genomes in the
   # batch. Every quality number this pipeline reports comes from here.
   - checkm2 >=1.1.0
+  # The combination verified on the cluster: TensorFlow 2.17 with scikit-learn 1.6.1 (the version
+  # CheckM2's pickled scaler was trained with), DIAMOND 2.1.11 and Prodigal 2.6.3 as CheckM2
+  # expects. Keep these pins together; a newer scikit-learn warns InconsistentVersionWarning.
   - python>3.12
   - scikit-learn=1.6.1
-#  - h5py=2.10.0
   - numpy
   - diamond=2.1.11
   - tensorflow=2.17
   - lightgbm
   - pandas
-  - numpy
   - scipy
   - prodigal=2.6.3
   - setuptools
