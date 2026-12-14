@@ -14,7 +14,8 @@ from metalite.commands.install_env import envs_dir
 
 
 def _channels(path: str):
-    lines = open(path, encoding="utf-8").read().splitlines()
+    with open(path, encoding="utf-8") as fh:
+        lines = fh.read().splitlines()
     start = next(i for i, line in enumerate(lines) if line.strip() == "channels:")
     found = []
     for line in lines[start + 1 :]:
@@ -26,7 +27,11 @@ def _channels(path: str):
 
 
 def _spec_files():
-    return [os.path.join(envs_dir(), name) for name in sorted(os.listdir(envs_dir())) if name.endswith(".yaml")]
+    return [
+        os.path.join(envs_dir(), name)
+        for name in sorted(os.listdir(envs_dir()))
+        if name.endswith(".yaml")
+    ]
 
 
 def test_every_spec_excludes_anaconda_defaults():
