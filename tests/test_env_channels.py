@@ -42,6 +42,24 @@ def test_every_spec_excludes_anaconda_defaults():
         assert "nodefaults" in channels, "%s must end its channels with nodefaults" % path
 
 
+def test_every_spec_names_a_metawrap_environment():
+    # A spec without `name:` makes `conda env create` target the base environment and fail with
+    # "prefix already exists".
+    for path in _spec_files():
+        with open(path, encoding="utf-8") as fh:
+            names = [line.strip() for line in fh if line.strip().startswith("name:")]
+        assert len(names) == 1, "%s must have exactly one name: line" % path
+        assert names[0].split(":", 1)[1].strip().startswith("metalite-"), path
+
+
+def test_checkm2_pins_the_scikit_learn_series_its_models_were_pickled_with():
+    path = os.path.join(envs_dir(), "checkm2.yaml")
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    assert "scikit-learn" in text
+    assert "<1.7" in text
+
+
 def test_conda_forge_comes_before_bioconda():
     for path in _spec_files():
         channels = _channels(path)

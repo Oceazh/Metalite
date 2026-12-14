@@ -254,7 +254,13 @@ def run_checkm2(
         tool="checkm2",
         log_path=log_path,
         hint="CheckM2 needs its own DIAMOND database, separate from CheckM1's data. Install it "
-        "with 'metalite install-db checkm2'.",
+        "with 'metalite install-db checkm2'. If it instead reports 'Cannot allocate memory' or a "
+        "fork error, the node's memory or process limits are too tight: check `ulimit -v`, "
+        "`ulimit -u`, the cgroup limit and free RAM. CheckM2 starts several multiprocessing "
+        "managers before DIAMOND, so --lowmem alone does not avoid that step; run it on a node "
+        "with more memory. An 'undefined symbol ... absl' ImportError means the environment mixed "
+        "tensorflow and libabseil builds; rebuild it with 'metaline install-env checkm2 --force "
+        "--from-lock'.",
     )
 
     stats_path = bins_dir + STATS_SUFFIX

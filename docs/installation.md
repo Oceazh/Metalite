@@ -204,6 +204,24 @@ metalite install-db checkm2
 A scoring run stops with a message naming that command when either is missing. `--skip-checkm`
 turns the scoring step off for a run that does not need scores.
 
+Two environment problems look like CheckM2 bugs but are not:
+
+- `ImportError: ... libtensorflow_framework.so.2: undefined symbol: ...absl...` - the environment
+  mixed Anaconda `defaults`' tensorflow with conda-forge's libabseil (or another mixed solve).
+  The specs exclude `defaults` with `nodefaults`; if you hit it, rebuild from the lockfile:
+  `metaline install-env checkm2 --from-lock --force`.
+- `InconsistentVersionWarning: Trying to unpickle estimator MinMaxScaler from version 1.6.1 when
+  using version 1.10.0` - CheckM2's `models/scaler.sav` was pickled with scikit-learn 1.6.1.
+  `checkm2.yaml` pins the 1.6 series; an environment solved before that pin (or from an older
+  spec) warns and may scale features differently. Rebuild it from the lockfile or the current
+  spec.
+
+`OSError: [Errno 12] Cannot allocate memory` at `os.fork()` is the node, not the environment:
+CheckM2 creates several multiprocessing managers even at `--threads 1`, and they need process
+slots and memory the node did not give it. Check `ulimit -v`, `ulimit -u`, the cgroup memory limit
+and free RAM, and run on a node with more memory; `--lowmem` only shrinks DIAMOND, which runs
+after those managers are created.
+
 ### GUNC
 
 GUNC runs by default in `bin_refinement` and detects chimeric bins, which CheckM2 can score as

@@ -21,6 +21,9 @@ Metalite changelog
 	`bin_refinement -b` accepts the output directory of `binning` (or one sample's
 	directory under `batch`'s `INITIAL_BINNING`) and finds its `<binner>_bins` folders, so a
 	chained run does not list every bin set by hand.
+	The environment specs end their channel list with `nodefaults`, so Anaconda's `defaults`
+	channel cannot mix its tensorflow with conda-forge's libabseil, and `checkm2.yaml` pins
+	scikit-learn to the 1.6 series its pickled scaler was trained with.
 	The learned binners in `metalite-nn` are selectable: `[install] neural_binners`, or
 	`metalite install-env nn --binners semibin,vamb,comebin`. The CPU default is SemiBin2 only;
 	VAMB and COMEBin are opt-in, so a plain install no longer pays COMEBin's ~1.4 GB CheckM1
