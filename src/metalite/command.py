@@ -128,12 +128,29 @@ def _executable(path: str) -> Optional[str]:
 def locate_env_manager(name: str) -> Optional[str]:
     """The executable that runs ``<manager> run -n env``, or None if none is found.
 
-    *name* (``mamba``) on PATH is used as it is; if it is not installed, conda or micromamba on
-    PATH is accepted instead (mamba solves faster, conda is enough). Otherwise, in order:
-    ``[settings] env_manager``, ``$MAMBA_EXE``, ``$CONDA_EXE``, then mamba and conda under the usual
-    install locations (:data:`ENV_MANAGER_ROOTS`). A non-login shell or a batch job often has none of
-    them on PATH.
+    In order: ``[settings] env_manager``; the manager of the conda root that holds the running
+    Metalite (``<root>/bin`` or ``condabin``); the manager *name* (mamba) then another
+    conda-family program on PATH; ``$MAMBA_EXE``, then ``$CONDA_EXE``; then mamba and conda
+    under the usual install locations (:data:`ENV_MANAGER_ROOTS`).
+
+    The running install's root comes before PATH on purpose. On a shared machine ``metalite``
+    may run from /shared/miniconda3/envs/metalite while the caller's own conda is elsewhere, or
+    not on PATH at all. Its envs, the manager that builds them and the manager that enters them
+    belong to /shared/miniconda3; ``install-env`` then puts new envs beside the shared one too.
     """
+    from .config import running_conda_root
+
+    if _configured_env_manager:
+        configured = _executable(_configured_env_manager)
+        if configured:
+            return configured
+    owner_root = running_conda_root()
+    if owner_root:
+        for program in ("mamba", "conda"):
+            for sub in ("bin", "condabin"):
+                candidate = _executable(os.path.join(owner_root, sub, program))
+                if candidate:
+                    return candidate
     if shutil.which(name):
         return name
     # The caller asks for one manager (mamba); another one on PATH does the same job, only slower.
@@ -141,8 +158,7 @@ def locate_env_manager(name: str) -> Optional[str]:
     for fallback in ("conda", "mamba", "micromamba"):
         if fallback != name and shutil.which(fallback):
             return fallback
-    candidates = [_configured_env_manager, os.environ.get("MAMBA_EXE", "")]
-    candidates.append(os.environ.get("CONDA_EXE", ""))
+    candidates = [os.environ.get("MAMBA_EXE", ""), os.environ.get("CONDA_EXE", "")]
     for program in ("mamba", "conda"):
         for root in ENV_MANAGER_ROOTS:
             for sub in ("bin", "condabin"):
@@ -346,11 +362,12 @@ class CommandRunner:
     def env_prefix(self, env: Optional[str]) -> List[str]:
         """argv prefix that runs a command inside conda env *env* (or [] if None).
 
-        ``-n <name>`` resolves only against the active conda root, so an env created with
-        ``mamba env create --prefix /somewhere/<name>`` cannot be entered that way even though it
-        exists and works. Where the env is found outside the active root, ``-p <prefix>`` is used
-        instead, which is how ``install-env`` already reports such an env (GitHub issue 11). A dry
-        run keeps the ``-n`` form, because the printed plan must not embed this machine's paths.
+        ``-n <name>`` resolves only in the manager's own active conda root. A shared Metalite may
+        be invoked by a user whose conda root is different, or from a non-activated shell; then
+        the env it found beside itself has to be entered with ``-p <prefix>``. ``-p`` is also
+        used for an env created with ``--prefix`` anywhere else. ``-n`` stays the form when the
+        env is a named env of the same root as the manager and the active root. A dry run keeps
+        the ``-n`` form, because the printed plan must not embed this machine's paths.
         """
         if not env:
             return []
@@ -360,12 +377,20 @@ class CommandRunner:
             raise EnvManagerMissing(self.env_manager, env)
         selector = ["-n", env]
         if not self.dry_run:
-            from .config import env_prefix as _env_location
-            from .config import prefix_in_active_root
+            # A module import, not names: tests monkeypatch metalite.config.env_prefix.
+            from . import config as _config
 
-            prefix = _env_location(env)
-            if prefix and not prefix_in_active_root(prefix):
-                selector = ["-p", prefix]
+            prefix = _config.env_prefix(env)
+            if prefix:
+                manager_root = _config.conda_root_of_manager(self.env_manager)
+                env_root = _config.conda_root_of_prefix(prefix)
+                same_root = (
+                    manager_root is None
+                    or env_root is None
+                    or os.path.realpath(manager_root) == os.path.realpath(env_root)
+                )
+                if not _config.prefix_in_active_root(prefix) or not same_root:
+                    selector = ["-p", prefix]
         return [self.env_manager, "run"] + _run_flags(self.env_manager) + selector
 
     def in_env(self, env: Optional[str], argv: List[str]) -> Tuple[List[str], Dict[str, str]]:

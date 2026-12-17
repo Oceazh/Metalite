@@ -264,7 +264,8 @@ SETTINGS_KEYS = {
     "threads": "default thread count for every module",
     "use_conda_envs": "run tools inside the metalite-* conda envs (true) or off PATH (false)",
     "scratch_dir": "where modules put temporary space",
-    "env_manager": "path to the mamba or conda executable, if neither is on PATH",
+    "env_manager": "path to the conda/mamba executable to use and find envs with (default: "
+    "the running Metalite's conda root, else PATH)",
     "score_cache_dir": "where bin scores are kept between runs (empty to turn this off)",
     "skip_space_check": "skip the pre-flight disk-space estimate",
     "strict_space_check": "let a failed disk-space estimate stop the run, not just warn",
@@ -526,22 +527,153 @@ def load_settings(explicit: Optional[str] = None, strict: bool = True) -> Settin
     )
 
 
+def _running_conda_env_prefix() -> Optional[str]:
+    """``sys.prefix`` when Metalite's Python runs from a conda env, else None.
+
+    A plain virtualenv has no ``conda-meta``, so a pip-only install does not claim to own a
+    conda root.
+    """
+    prefix = os.path.normpath(os.path.abspath(sys.prefix))
+    if os.path.isdir(os.path.join(prefix, "conda-meta")):
+        return prefix
+    return None
+
+
+def running_conda_root() -> Optional[str]:
+    """The conda root that holds the environment running Metalite, or None.
+
+    ``metalite install-env`` builds the tool environments beside the Metalite environment, so
+    this root's ``envs`` directory is the first place :func:`env_dirs` looks. A shared Metalite
+    then finds ``metalite-core`` for every user, whatever conda is on that user's PATH.
+    """
+    prefix = _running_conda_env_prefix()
+    if not prefix:
+        return None
+    parent = os.path.dirname(prefix)
+    if os.path.basename(parent) == "envs":
+        return os.path.dirname(parent)
+    if os.path.isdir(os.path.join(prefix, "envs")):
+        return prefix  # running from the base env: it is the root
+    return None
+
+
+def _running_envs_dirs() -> List[str]:
+    """Directories of envs beside the running Metalite, known without asking conda."""
+    prefix = _running_conda_env_prefix()
+    if not prefix:
+        return []
+    parent = os.path.dirname(prefix)
+    if os.path.basename(parent) == "envs":
+        return [parent]
+    if os.path.isdir(os.path.join(prefix, "envs")):
+        return [os.path.join(prefix, "envs")]
+    # A `--prefix` env: sibling tool envs may sit in the same directory of envs.
+    return [parent]
+
+
+def conda_root_of_manager(exe: str) -> Optional[str]:
+    """The conda root a manager executable belongs to (``<root>/bin/conda``), or None."""
+    if not exe:
+        return None
+    path = shutil.which(exe) if os.sep not in exe else exe
+    if not path:
+        return None
+    path = os.path.normpath(os.path.abspath(os.path.expanduser(path)))
+    parent = os.path.dirname(path)
+    if os.path.basename(parent) not in ("bin", "condabin"):
+        return None
+    root = os.path.dirname(parent)
+    if os.path.isdir(os.path.join(root, "conda-meta")) or os.path.isdir(os.path.join(root, "envs")):
+        return root
+    return None
+
+
+def conda_root_of_prefix(prefix: str) -> Optional[str]:
+    """The conda root of a named env prefix (``<root>/envs/<name>``), or None."""
+    normalized = os.path.normpath(os.path.abspath(os.path.expanduser(prefix)))
+    parent = os.path.dirname(normalized)
+    if os.path.basename(parent) == "envs":
+        return os.path.dirname(parent)
+    return None
+
+
+def _manager_candidates() -> List[str]:
+    """Conda-family managers to ask about environments, most relevant first.
+
+    The manager of the conda root running Metalite comes first: it owns the tool environments,
+    so a shared install does not depend on the caller's own conda being on PATH or installed.
+    Then the explicitly configured manager and ``$MAMBA_EXE``/``$CONDA_EXE`` (which the runner
+    honours too), then whatever conda/mamba/micromamba is on PATH. Duplicates are dropped.
+    """
+    from .command import _configured_env_manager
+
+    candidates: List[str] = []
+    root = running_conda_root()
+    if root:
+        for sub in ("bin/mamba", "bin/conda", "condabin/conda", "condabin/mamba"):
+            candidates.append(os.path.join(root, sub))
+    for explicit in (_configured_env_manager, os.environ.get("MAMBA_EXE", "")):
+        if explicit:
+            candidates.append(explicit)
+    if os.environ.get("CONDA_EXE", ""):
+        candidates.append(os.environ["CONDA_EXE"])
+    for prog in ("conda", "mamba", "micromamba"):
+        found = shutil.which(prog)
+        if found:
+            candidates.append(found)
+    seen: Set[str] = set()
+    unique: List[str] = []
+    for candidate in candidates:
+        key = os.path.normpath(candidate)
+        if key not in seen:
+            seen.add(key)
+            unique.append(candidate)
+    return unique
+
+
+def _known_env_dirs() -> List[str]:
+    """Environment directories implied by what is running and where managers live.
+
+    Paths only: no conda subprocess. These cover the usual layout (``<root>/envs/<name>``), so
+    the per-command prefix lookup is cheap and works for another user's shared install.
+    """
+    dirs: List[str] = list(_running_envs_dirs())
+    for exe in _manager_candidates():
+        root = conda_root_of_manager(exe)
+        if root:
+            dirs.append(os.path.join(root, "envs"))
+    for var in ("MAMBA_ROOT_PREFIX", "CONDA_ROOT"):
+        value = os.environ.get(var, "")
+        if value:
+            dirs.append(os.path.join(os.path.normpath(os.path.expanduser(value)), "envs"))
+    prefix = os.environ.get("CONDA_PREFIX", "")
+    if prefix:
+        normalized = os.path.normpath(prefix)
+        dirs.append(os.path.join(normalized, "envs"))
+        if os.path.basename(os.path.dirname(normalized)) == "envs":
+            dirs.append(os.path.dirname(normalized))
+    seen: Set[str] = set()
+    unique: List[str] = []
+    for d in dirs:
+        if d not in seen:
+            seen.add(d)
+            unique.append(d)
+    return unique
+
+
 def env_dirs() -> List[str]:
     """Directories conda/mamba keep environments in, most authoritative first.
 
-    ``conda env list`` is the authoritative source, because envs can live anywhere ``envs_dirs``
-    points. The default install locations are added only when no env manager is on PATH; adding
-    them otherwise can pick up envs from a second conda installation that ``mamba run -n`` cannot
-    enter.
+    The conda root holding the running Metalite comes first (no subprocess needed), then the
+    roots of the managers Metalite may use, then whatever ``conda env list`` reports, because
+    envs can live anywhere ``envs_dirs`` points. The default install locations are added only
+    when no env manager answered; adding them otherwise can pick up envs from a second conda
+    installation that the manager cannot enter.
     """
-    dirs: List[str] = []
-    #: True once an env manager has listed its environments, even if it listed none. The path
-    #: guesses are used only when this stays False.
+    dirs = _known_env_dirs()
+    candidates = _manager_candidates()
     listed = False
-    for prog in ("conda", "mamba", "micromamba"):
-        exe = shutil.which(prog)
-        if not exe:
-            continue
+    for exe in candidates:
         try:
             out = subprocess.run(
                 [exe, "env", "list"],
@@ -552,6 +684,8 @@ def env_dirs() -> List[str]:
                 check=False,
             )
         except (OSError, subprocess.SubprocessError):
+            continue
+        if getattr(out, "returncode", 0) not in (0, None):
             continue
         listed = True
         for line in (out.stdout or "").splitlines():
@@ -566,23 +700,13 @@ def env_dirs() -> List[str]:
                 # A named env under a conda root: its parent is a directory of envs.
                 dirs.append(parent)
             else:
-                # Either a conda root (the base env, listed as the root itself) or an env made
-                # with `--prefix` somewhere of the user's choosing. The root holds its named envs
-                # under `envs`; the prefix env is not inside a directory of envs at all and is
-                # found by name through `listed_env_prefixes` instead. Adding `path` here, as
-                # this did before, made the env a container of itself and so invisible: the
-                # lookup then asked for `<prefix>/<name>` (GitHub issue 11).
+                # Either the base env (the root itself) or an env made with `--prefix`.
+                # A prefix env outside `envs` is found by name through `listed_env_prefixes`.
                 dirs.append(os.path.join(path, "envs"))
-        if dirs:
-            break
+        break
 
-    prefix = os.environ.get("CONDA_PREFIX", "")
-    if prefix:
-        dirs.append(os.path.join(prefix, "envs"))
-        if os.path.basename(os.path.dirname(prefix)) == "envs":
-            dirs.append(os.path.dirname(prefix))
     if not listed:
-        # No env manager on PATH: fall back to the default install locations.
+        # No env manager answered: fall back to the default install locations.
         for guess in (
             "~/miniforge3/envs",
             "~/miniconda3/envs",
@@ -592,7 +716,8 @@ def env_dirs() -> List[str]:
         ):
             dirs.append(os.path.expanduser(guess))
 
-    seen, unique = set(), []
+    seen = set()
+    unique: List[str] = []
     for d in dirs:
         if d not in seen:
             seen.add(d)
@@ -745,10 +870,7 @@ def listed_env_prefixes() -> Dict[str, str]:
     the first the manager listed, which is the order :func:`env_dirs` prefers too.
     """
     found: Dict[str, str] = {}
-    for prog in ("conda", "mamba", "micromamba"):
-        exe = shutil.which(prog)
-        if not exe:
-            continue
+    for exe in _manager_candidates():
         try:
             out = subprocess.run(
                 [exe, "env", "list"],
@@ -759,6 +881,8 @@ def listed_env_prefixes() -> Dict[str, str]:
                 check=False,
             )
         except (OSError, subprocess.SubprocessError):
+            continue
+        if getattr(out, "returncode", 0) not in (0, None):
             continue
         for line in (out.stdout or "").splitlines():
             line = line.split("#", 1)[0].strip()
@@ -786,14 +910,13 @@ def conda_env_exists(env: str) -> bool:
     wherever it was put and is listed by prefix, which :func:`listed_env_prefixes` matches by its
     last path component.
 
-    This includes other conda installations: ``conda env list`` reads the machine-wide
-    ``~/.conda/environments.txt``. An env outside the active root is usable only by prefix, so
-    callers that run in it must use :func:`env_prefix` and ``-p <prefix>``; ``-n <name>`` resolves
-    only against the active root. :meth:`metalite.command.CommandRunner.env_prefix` does that.
+    The running Metalite's own conda root is searched first, so a shared Metalite finds the tool
+    envs built beside it even when the invoking user's conda is elsewhere or absent. Beyond that
+    this includes other conda installations the active managers report. An env outside the active
+    root is usable only by prefix, so callers that run in it must use :func:`env_prefix` and
+    ``-p <prefix>``; :meth:`metalite.command.CommandRunner.env_prefix` does that.
     """
-    if any(os.path.isdir(os.path.join(d, env)) for d in env_dirs()):
-        return True
-    return env in listed_env_prefixes()
+    return env_prefix(env) is not None
 
 
 def check_databases(settings: Settings) -> List[Tuple[str, str, bool, str]]:
@@ -819,10 +942,15 @@ def check_databases(settings: Settings) -> List[Tuple[str, str, bool, str]]:
 def env_prefix(env: str) -> Optional[str]:
     """Where a conda env lives, or None if it does not exist.
 
-    Directories of envs are searched first, so a named env in the active root wins over an env of
-    the same name created with ``--prefix`` elsewhere; the prefix list is the fallback that makes
-    the second kind usable at all.
+    The fast path checks directories implied by the running Metalite and the managers (no
+    subprocess), so a per-command lookup costs nothing. Only when the env is not there does it
+    ask the manager(s) for their envs_dirs; a `--prefix` env listed by a manager is the last
+    fallback.
     """
+    for directory in _known_env_dirs():
+        candidate = os.path.join(directory, env)
+        if os.path.isdir(candidate):
+            return candidate
     for directory in env_dirs():
         candidate = os.path.join(directory, env)
         if os.path.isdir(candidate):

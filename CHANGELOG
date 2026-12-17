@@ -24,6 +24,12 @@ Metalite changelog
 	An explicit `-t N` (or `[settings] threads`) is honoured up to the cores the run may use
 	(Slurm/cgroup/affinity aware); `max_thread_fraction` now sizes only the default when no
 	thread count is given. `-t all` means every core the run may use.
+	Environment discovery follows the running install: the conda root that holds `metalite`
+	is searched first for `metalite-core`, `metalite-nn` and `metalite-checkm2`, and its
+	conda/mamba is preferred for running and building envs. A second user running a shared
+	Metalite no longer gets "the conda environment 'metalite-core' does not exist" because
+	their own conda lists only their own envs. `[settings] env_manager`, `$MAMBA_EXE` and
+	`$CONDA_EXE` are honoured for discovery as well as execution.
 	The environment specs end their channel list with `nodefaults`, so Anaconda's `defaults`
 	channel cannot mix its tensorflow with conda-forge's libabseil, and `checkm2.yaml` pins
 	scikit-learn to the 1.6 series its pickled scaler was trained with.

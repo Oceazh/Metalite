@@ -54,6 +54,12 @@ def _no_env_manager_off_path(monkeypatch):
     monkeypatch.delenv("MAMBA_EXE", raising=False)
     monkeypatch.delenv("CONDA_EXE", raising=False)
     monkeypatch.setattr(command, "ENV_MANAGER_ROOTS", ())
+    # The interpreter running the tests may itself live in a conda env. Hide that from the
+    # discovery tests, so only the fixtures' conda roots are seen; tests for the shared-install
+    # lookup set `config._running_conda_env_prefix` themselves.
+    from metalite import config
+
+    monkeypatch.setattr(config, "_running_conda_env_prefix", lambda: None)
     monkeypatch.setattr(command, "_configured_env_manager", "")
     # install-env pins the manager it chose for the run; keep that from leaking between tests.
     from metalite.commands import install_env

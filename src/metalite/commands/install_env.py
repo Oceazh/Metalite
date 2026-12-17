@@ -24,7 +24,7 @@ import time
 from typing import List, Optional, Tuple
 
 from ..cliformat import make_parser
-from ..command import runner
+from ..command import runner, set_configured_env_manager
 from ..config import (
     LEGACY_ENV_ALIASES,
     MODULE_ENVS,
@@ -397,6 +397,7 @@ def main(argv: List[str]) -> int:
     force = args.force or runner.force
 
     settings = load_settings(args.config)
+    set_configured_env_manager(settings.env_manager)
     if args.binners:
         chosen = [name.strip() for name in args.binners.replace(",", " ").split() if name.strip()]
         unknown = [name for name in chosen if name not in NEURAL_BINNERS]

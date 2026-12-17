@@ -21,7 +21,7 @@ from typing import Dict, List, Optional, Tuple
 
 from .. import dbcheck as _dbcheck
 from ..cliformat import make_parser
-from ..command import _run_flags, ensure_env_manager, runner
+from ..command import _run_flags, ensure_env_manager, runner, set_configured_env_manager
 from ..config import (
     MODULE_ENVS,
     MODULE_TOOLS,
@@ -776,6 +776,7 @@ def main(argv: List[str]) -> int:
     from ..config import load_settings
 
     settings = load_settings(args.config)
+    set_configured_env_manager(settings.env_manager)
     results = [_check_any(m, settings) for m in modules]
 
     print("\nMetalite module status")

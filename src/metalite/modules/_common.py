@@ -183,6 +183,7 @@ def optional_env_for(key: str, settings: Settings, needed_by: str) -> Optional[s
     """
     if not settings.use_conda_envs:
         return None
+    _cmd.set_configured_env_manager(settings.env_manager)
     env = OPTIONAL_ENVS[key]
     _require_env_manager(env)
     if not conda_env_exists(env):

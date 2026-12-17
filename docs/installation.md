@@ -252,6 +252,25 @@ requirement is that the last component of the path is the environment's name, so
 `.../metalite-core` and not `.../core` or `.../bl_core`. `metalite doctor reads` prints the
 prefix it found, which is the quickest way to confirm the path is the one that will be used.
 
+### A shared install for several users
+
+Metalite searches the conda root that holds the running `metalite` environment before looking at
+whatever conda is on the caller's PATH. If Metalite is installed in a shared conda root and
+`metalite install-env` was run there, other users who run the same `metalite` command find
+`metalite-core`, `metalite-nn` and `metalite-checkm2` beside it, even when their own conda lists
+only their own envs or no conda is on PATH at all. The conda/mamba used to build and enter an
+environment is taken from that root first as well, and `metalite install-env` run by such a user
+creates new envs in that root (if it is writable).
+
+If Metalite is installed in a plain Python virtualenv instead, there is no conda root to infer.
+Point `[settings] env_manager` at the shared conda's `conda` or `mamba` executable (or export
+`MAMBA_EXE` / `CONDA_EXE`): its `envs` directory is then searched and its manager is used.
+
+```toml
+[settings]
+env_manager = "/shared/miniconda3/bin/conda"
+```
+
 ## Databases
 
 ```bash
@@ -362,14 +381,17 @@ machine. The old file is parsed and not executed.
 
 ### Finding conda at run time
 
-Tools run as `<manager> run -n metalite-<module> ...`, where the manager is mamba if installed and
-conda (or micromamba) otherwise. Interactive shells get it on PATH from `~/.bashrc`; `nohup`,
-`cron`, `sbatch` and CI jobs usually do not. When neither is on PATH,
-Metalite looks, in order, at:
+Tools run as `<manager> run -n metalite-<module> ...` when the env is a named env of the
+manager's own conda root, and as `<manager> run -p <prefix> ...` otherwise (another conda root, a
+`--prefix` env, or an inactive shell), where the manager is mamba if installed and conda (or
+micromamba) otherwise. Interactive shells get it on PATH from `~/.bashrc`; `nohup`, `cron`,
+`sbatch` and CI jobs usually do not. Metalite looks, in order, at:
 
 1. `env_manager` under `[settings]` in the config, a path to the mamba or conda executable;
-2. `$MAMBA_EXE`, then `$CONDA_EXE`;
-3. `bin/` and `condabin/` under `~/miniforge3`, `~/mambaforge`, `~/miniconda3`, `~/anaconda3` and
+2. the conda root that holds the running Metalite environment (`<root>/bin` or `condabin`);
+3. mamba, then conda / micromamba on PATH;
+4. `$MAMBA_EXE`, then `$CONDA_EXE`;
+5. `bin/` and `condabin/` under `~/miniforge3`, `~/mambaforge`, `~/miniconda3`, `~/anaconda3` and
    `~/micromamba`, for mamba and then conda.
 
 ```toml
