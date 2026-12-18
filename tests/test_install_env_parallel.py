@@ -88,9 +88,13 @@ def test_the_envs_still_building_are_listed_after_each_finishes(queued, monkeypa
             listed.set()
         return text
 
+    # Stagger the parallel pair: the quick env finishes while the slow one is still building,
+    # so the "still building" line is deterministic. Two equal sleeps could finish together and
+    # correctly print no line at all (CI hit that race once).
+    delays = {"metalite-core": 0.05, "metalite-nn": 0.5, "metalite-checkm2": 0.05}
+
     def slow_create(module, env, yaml, force, log_dir, lock_file=None):
-        # Long enough that the other builds are still running when the first result is printed.
-        threading.Event().wait(0.3)
+        threading.Event().wait(delays.get(env, 0.3))
         return module, True, os.path.join(log_dir, "x.log")
 
     monkeypatch.setattr(ie, "still_building_line", line)
