@@ -10,8 +10,10 @@ tools, would request N times the machine.
   affinity-aware); ``--max-threads`` caps it at an absolute number. ``-t all`` means all those
   cores. A Slurm job given 8 CPUs that passes ``-t 8`` therefore gets 8.
 - The machine is measured. In a container ``os.cpu_count()`` and ``SC_PHYS_PAGES`` report the
-  host's cores and RAM, which can exceed the cgroup limits, so cgroup limits are read and the
-  smaller value is used.
+  host's cores and RAM, which can exceed the cgroup limits, so the limits of the process's own
+  cgroup -- the leaf named in ``/proc/self/cgroup`` and its ancestors up to the mount point,
+  for cgroup v1 and v2 -- are read and the smaller value is used. Slurm and container runtimes
+  set the limit on a job/pod cgroup, not on the mount root.
 - Reaching the disk ceiling stops the run before the filesystem fills. The step is recorded as
   interrupted and ``--resume`` redoes it.
 """
@@ -26,7 +28,7 @@ import threading
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from types import TracebackType
-from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Type
+from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple, Type
 
 #: Defaults, as a fraction of the machine. Threads default to half when no -t is given, since a
 #: workstation usually runs other work; an explicit -t is honoured up to the cores the run may use
@@ -94,25 +96,158 @@ def _read_int(path: str) -> Optional[int]:
     return int(match.group(0)) if match else None
 
 
+#: cgroup v1 writes "unlimited" as a value near 2**63 rather than "max"; anything this large
+#: cannot be a real memory limit.
+_CGROUP_UNLIMITED = 1 << 62
+
+#: Where the kernel exposes cgroup membership and mounts. Module-level so tests can point them
+#: at a fixture tree rather than the host's.
+_PROC_CGROUP = "/proc/self/cgroup"
+_PROC_MOUNTINFO = "/proc/self/mountinfo"
+_CGROUP_ROOT = "/sys/fs/cgroup"
+
+
+def _unique_paths(paths: Iterable[str]) -> List[str]:
+    seen: Set[str] = set()
+    unique: List[str] = []
+    for path in paths:
+        if path not in seen:
+            seen.add(path)
+            unique.append(path)
+    return unique
+
+
+def _unescape_mount_path(text: str) -> str:
+    """Undo the octal escapes mountinfo uses for spaces and friends."""
+    return (
+        text.replace("\\040", " ")
+        .replace("\\011", "\t")
+        .replace("\\012", "\n")
+        .replace("\\134", "\\")
+    )
+
+
+def _cgroup_mounts(kind: str) -> Tuple[List[str], List[str]]:
+    """(cgroup v2 mount points, cgroup v1 mount points controlling *kind*).
+
+    Read from ``/proc/self/mountinfo`` so a non-standard mount point works; the conventional
+    locations are only a fallback. In the common hybrid layout ``/sys/fs/cgroup`` is a tmpfs,
+    v2 is under ``/sys/fs/cgroup/unified`` and v1 controllers under
+    ``/sys/fs/cgroup/<controller>`` -- none of which the old hard-coded paths handled.
+    """
+    v2: List[str] = []
+    v1: List[str] = []
+    try:
+        with open(_PROC_MOUNTINFO) as handle:
+            for line in handle:
+                if " - " not in line:
+                    continue
+                left, right = line.split(" - ", 1)
+                fields = left.split()
+                rest = right.split()
+                if len(fields) < 5 or len(rest) < 3:
+                    continue
+                mount_point = _unescape_mount_path(fields[4])
+                fstype = rest[0]
+                options = rest[2].split(",")
+                if fstype == "cgroup2":
+                    v2.append(mount_point)
+                elif fstype == "cgroup" and kind in options:
+                    v1.append(mount_point)
+    except OSError:
+        pass
+    if not v2:
+        v2.append(_CGROUP_ROOT)
+    if not v1:
+        v1.append(os.path.join(_CGROUP_ROOT, kind))
+    return _unique_paths(v2), _unique_paths(v1)
+
+
+def _walk_up(leaf: str, mount: str) -> List[str]:
+    """*leaf* and each ancestor up to and including *mount*; only paths inside *mount*."""
+    leaf = os.path.normpath(leaf)
+    mount = os.path.normpath(mount)
+    if leaf != mount and not leaf.startswith(mount + os.sep):
+        leaf = mount
+    out: List[str] = []
+    current = leaf
+    while True:
+        out.append(current)
+        if current == mount:
+            break
+        parent = os.path.dirname(current)
+        if parent == current:
+            break
+        current = parent
+    return out
+
+
+def _cgroup_dirs(kind: str) -> List[str]:
+    """This process's cgroup directories for *kind* ('cpu' or 'memory'), leaf first.
+
+    A scheduler or container runtime sets the limit on the cgroup the process runs in, or on
+    one of its ancestors (job / pod / container scope), while the mount root usually reports
+    "max" or the v1 sentinel. ``/proc/self/cgroup`` names each hierarchy's path; resolve it
+    under every matching mount and walk up, so the limit is found wherever it was set. The
+    mount root itself is always included, which keeps the old root-level files working.
+    """
+    v2_mounts, v1_mounts = _cgroup_mounts(kind)
+    v2_paths: List[str] = []
+    v1_paths: List[str] = []
+    try:
+        with open(_PROC_CGROUP) as handle:
+            for line in handle:
+                fields = line.strip().split(":", 2)
+                if len(fields) != 3:
+                    continue
+                controllers, path = fields[1], fields[2]
+                if not path.startswith("/"):
+                    continue
+                if controllers == "":
+                    v2_paths.append(path)
+                elif kind in controllers.split(","):
+                    v1_paths.append(path)
+    except OSError:
+        pass
+    dirs: List[str] = []
+    for mount in v2_mounts:
+        for path in v2_paths or ["/"]:
+            dirs.extend(_walk_up(os.path.join(mount, path.lstrip("/")), mount))
+    for mount in v1_mounts:
+        for path in v1_paths or ["/"]:
+            dirs.extend(_walk_up(os.path.join(mount, path.lstrip("/")), mount))
+    # The old hard-coded locations: a container whose /proc/self/cgroup is unreadable or says
+    # "/" may still expose its limit at the mount root (memory.max / memory.limit_in_bytes).
+    dirs.append(_CGROUP_ROOT)
+    dirs.append(os.path.join(_CGROUP_ROOT, kind))
+    return _unique_paths(dirs)
+
+
 def _cgroup_cpu_quota() -> Optional[int]:
     """Cores the cgroup allows, rounded up, or None if unlimited or unreadable.
 
-    cgroup v2 writes ``quota period`` into one file; v1 splits it across two. Both are checked.
+    Reads each directory of this process's cgroup hierarchy (leaf up to the mount point), so a
+    quota on a job/pod cgroup is seen even when the mount root says "max". cgroup v2 writes
+    ``quota period`` into ``cpu.max``; v1 splits it across two files. The strictest quota wins.
     """
-    try:
-        with open("/sys/fs/cgroup/cpu.max") as handle:
-            parts = handle.read().split()
-        if len(parts) == 2 and not parts[0].startswith("max"):
-            quota, period = int(parts[0]), int(parts[1])
-            if quota > 0 and period > 0:
-                return max(1, -(-quota // period))
-    except (OSError, ValueError):
-        pass
-    quota_us = _read_int("/sys/fs/cgroup/cpu/cpu.cfs_quota_us")
-    period_us = _read_int("/sys/fs/cgroup/cpu/cpu.cfs_period_us")
-    if quota_us and quota_us > 0 and period_us and period_us > 0:
-        return max(1, -(-quota_us // period_us))
-    return None
+    best: Optional[int] = None
+    for directory in _cgroup_dirs("cpu"):
+        quota: Optional[int] = None
+        period: Optional[int] = None
+        try:
+            with open(os.path.join(directory, "cpu.max")) as handle:
+                parts = handle.read().split()
+            if len(parts) == 2 and not parts[0].startswith("max"):
+                quota, period = int(parts[0]), int(parts[1])
+        except (OSError, ValueError):
+            pass
+        if quota is None:
+            quota = _read_int(os.path.join(directory, "cpu.cfs_quota_us"))
+            period = _read_int(os.path.join(directory, "cpu.cfs_period_us"))
+        if quota and period and quota > 0 and period > 0:
+            cores = max(1, -(-quota // period))
+            best = cores if best is None else min(best, cores)
+    return best
 
 
 def machine_cores() -> int:
@@ -133,20 +268,34 @@ def machine_cores() -> int:
     return max(1, count)
 
 
-def machine_memory_bytes() -> int:
-    """Total memory this process may use, honouring a cgroup limit if one is set."""
+def _physical_memory_bytes() -> int:
+    """Total RAM the host reports, before any cgroup limit (0 if unreadable)."""
     try:
-        total = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
     except (AttributeError, OSError, ValueError):
-        total = 0
-    for path in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
-        limit = _read_int(path)
-        if not limit or limit <= 0:
-            continue
-        # cgroup v1 writes a sentinel (~2^63) instead of "max" for unlimited, so only a limit
-        # below physical RAM is used.
-        if not total or limit < total:
-            total = limit
+        return 0
+
+
+def machine_memory_bytes() -> int:
+    """Total memory this process may use, honouring a cgroup limit if one is set.
+
+    The limit is read from the cgroup(s) named in ``/proc/self/cgroup`` -- each leaf and its
+    ancestors up to the mount point -- because Slurm and container runtimes limit a job / pod
+    cgroup rather than the cgroup mount root. Both cgroup v2 (``memory.max``) and v1
+    (``memory.limit_in_bytes``) are checked; the smallest finite limit below physical RAM wins.
+    """
+    total = _physical_memory_bytes()
+    limit: Optional[int] = None
+    for directory in _cgroup_dirs("memory"):
+        for name in ("memory.max", "memory.limit_in_bytes"):
+            value = _read_int(os.path.join(directory, name))
+            if value is None or value <= 0 or value >= _CGROUP_UNLIMITED:
+                continue
+            if total and value >= total:
+                continue
+            limit = value if limit is None else min(limit, value)
+    if limit is not None:
+        total = limit
     return max(1, total)
 
 

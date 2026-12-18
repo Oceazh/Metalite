@@ -225,6 +225,12 @@ Binner flags:
   HMMER and pplacer. `-d` follows `--device`, `-s` is passed, and `-l` is applied by pre-filtering
   the assembly when `--min-len` is above COMEBin's built-in 1000 bp. Completed stages are kept across
   `--resume`. On CPU, over three CAMI2 samples, it reached epoch 20 of 200 after 305 CPU-hours.
+- `--quickbin` - BBTools QuickBin (Java, `metalite-core`); it reads the BAMs itself. `-Xmx` is
+  90% of the run's memory grant (`-m`, default 80% of the cgroup limit), and `quickbin.sh` sets
+  `-Xms` equal to `-Xmx`: a 100 GB container (80 GB grant) runs with `-Xmx72g -Xms72g`.
+  `mincontig` follows `-l`; `minseed` stays at QuickBin's own default 2500. Raise the ceiling
+  with `--max-memory-gb 100` (or `[limits] max_memory_fraction = 1.0`) if a sample needs more:
+  the grant then is 100 GB and the heap 90g.
 
 SemiBin2, VAMB and COMEBin share `metalite-nn` (`metalite install-env nn`), which ships a
 CUDA-capable pytorch. All three apply a 200 kb minimum bin size. Benchmark arms: `semibin2`,

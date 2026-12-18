@@ -1,5 +1,7 @@
 import os
 
+import pytest
+
 from metalite.modules import binning
 
 
@@ -23,6 +25,29 @@ def test_metabat2_is_given_a_seed(tmp_path, monkeypatch):
     assert "--seed %d" % binning.METABAT2_SEED in calls[0]
     # A fixed value, so two runs of the pipeline agree.
     assert binning.METABAT2_SEED != 0
+
+
+@pytest.mark.parametrize("grant, heap", [(80, 72), (40, 36), (100, 90)])
+def test_quickbin_heap_is_ninety_percent_of_the_memory_grant(tmp_path, monkeypatch, grant, heap):
+    """The Java heap is 90% of the memory grant; quickbin.sh sets -Xms equal to it.
+
+    Metalite passes only ``-Xmx``; the wrapper copies it to ``-Xms``. Keeping that one value
+    inside the cgroup limit is what makes startup work (a 100 GB container gets -Xmx72g).
+    """
+    calls = []
+    monkeypatch.setattr(binning, "run", lambda cmd, **kw: calls.append(cmd))
+    monkeypatch.setattr(binning, "dry_run", lambda: True)
+
+    class _Args:
+        output = str(tmp_path / "out")
+        threads = 4
+        min_len = 1000
+
+    _Args.memory = grant
+    binning._run_quickbin(_Args(), "e", str(tmp_path / "work"), "a.fa")
+    assert "-Xmx%dg" % heap in calls[0]
+    assert "-Xms" not in calls[0], "quickbin.sh sets -Xms from -Xmx"
+    assert binning.QUICKBIN_HEAP_SHARE == 0.9
 
 
 def test_a_zero_length_record_is_left_out_of_the_assembly_copy(tmp_path):

@@ -152,7 +152,10 @@ COMEBIN = "run_comebin.sh -a {assembly} -o {out} -p {bamdir} -t {threads} -d {de
 #: ``out=.../bin%.fa`` writes one FASTA per bin: a pattern without ``%`` writes a single file with
 #: the bin number in each header, which `renumber_bins` cannot turn into a bin set.
 #: ``-Xmx`` is the Java heap. BBTools sizes it from the machine's RAM, which ignores
-#: ``--max-memory-gb``, so the grant is passed explicitly.
+#: ``--max-memory-gb``, so the grant is passed explicitly. Only ``-Xmx`` is passed here:
+#: ``quickbin.sh``'s ``javasetup.sh`` sets ``-Xms`` equal to ``-Xmx`` when only the maximum is
+#: given, so the heap is committed at its full size at startup. It must therefore fit inside
+#: the cgroup limit; see :func:`metalite.limits.machine_memory_bytes`.
 #: ``minseed`` is the shortest contig that may start a cluster; its own default is passed so the
 #: assembly is not silently filtered below it.
 QUICKBIN = (
@@ -252,8 +255,10 @@ COMEBIN_CPU_NOTE = (
     )
 )
 #: Share of the `-m/--memory` grant QuickBin may use as its Java heap. BBTools sizes -Xmx from
-#: the machine's RAM otherwise, which would ignore the run's budget.
-QUICKBIN_HEAP_SHARE = 0.8
+#: the machine's RAM otherwise, which would ignore the run's budget. The rest is headroom for
+#: the JVM's off-heap memory. ``quickbin.sh`` sets ``-Xms`` equal to ``-Xmx`` when only ``-Xmx``
+#: is passed, so a 100 GB container (80 GB default grant) gets `-Xmx72g -Xms72g`.
+QUICKBIN_HEAP_SHARE = 0.9
 #: Shortest contig QuickBin may start a cluster from; its own default, passed explicitly so the
 #: assembly is not silently filtered below it.
 QUICKBIN_MIN_SEED = 2500
@@ -1533,6 +1538,10 @@ def _run_quickbin(args, env, work, assembly_copy):
     if not dry_run():
         ensure_dir(bins_dir)
     heap = max(1, round((args.memory or 0) * QUICKBIN_HEAP_SHARE))
+    comm(
+        "QuickBin Java heap: %d GB (%d%% of the %d GB memory grant)"
+        % (heap, round(QUICKBIN_HEAP_SHARE * 100), args.memory or 0)
+    )
     run(
         fill_command(
             QUICKBIN,

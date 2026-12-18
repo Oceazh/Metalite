@@ -136,6 +136,12 @@ A `[limits]` block in `~/.metalite/config.toml` sets threads, memory, disk ceili
 every module. Defaults: half the cores, 80% of RAM, and stop when a filesystem the run writes to
 passes 70% full and has less than 200 GB free.
 
+Cores and memory are measured from the cgroup this process actually runs in: the leaf named in
+`/proc/self/cgroup` and its ancestors up to the cgroup mount point, for both cgroup v1 and v2.
+A Slurm job or container limited to 100 GB on a 1 TB host therefore budgets from 100 GB, not
+from the host's RAM. `SC_PHYS_PAGES` and `/proc/meminfo` are only the fallback when no finite
+cgroup limit exists.
+
 The thread fraction sizes only the *default*, used when neither `-t` nor `[settings] threads` is
 given. An explicit `-t N` is honoured up to the cores the run may actually use (cgroup- and
 CPU-affinity aware), so `metalite binning -t 8` in a Slurm job given 8 CPUs runs every step with 8

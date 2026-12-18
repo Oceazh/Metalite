@@ -30,6 +30,13 @@ Metalite changelog
 	Metalite no longer gets "the conda environment 'metalite-core' does not exist" because
 	their own conda lists only their own envs. `[settings] env_manager`, `$MAMBA_EXE` and
 	`$CONDA_EXE` are honoured for discovery as well as execution.
+	Memory and CPU limits are read from the cgroup the process actually runs in -- the leaf and
+	ancestors named in `/proc/self/cgroup`, cgroup v2 `memory.max`/`cpu.max` and v1
+	`memory.limit_in_bytes`/`cpu.cfs_*` -- not just the cgroup mount root. A 100 GB container on a
+	1 TB host was measured as 1 TB, so QuickBin got `-Xmx645g -Xms645g` and the JVM died at
+	startup against the 100 GB limit. QuickBin's Java heap is now 90% of the memory grant: the
+	same container gets an 80 GB grant and `-Xmx72g -Xms72g` (`quickbin.sh` sets `-Xms` from
+	`-Xmx`).
 	The environment specs end their channel list with `nodefaults`, so Anaconda's `defaults`
 	channel cannot mix its tensorflow with conda-forge's libabseil, and `checkm2.yaml` pins
 	scikit-learn to the 1.6 series its pickled scaler was trained with.
